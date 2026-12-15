@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UFO Atlas — Globo 3D de avistamientos UAP</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#04070d; --panel:rgba(10,16,28,.88); --line:rgba(125,180,255,.25);
+    --txt:#dbe7f5; --dim:#8aa3bd; --amber:#ffb042; --cyan:#6fd3ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  #globe{position:fixed;inset:0}
+  #globe canvas{display:block}
+  #map{position:fixed;inset:0;z-index:1;display:none;background:#0a0f16}
+  #map.on{display:block}
+  .leaflet-container{font:inherit}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+
+  #hdr{position:fixed;top:14px;left:14px;padding:12px 16px;max-width:min(420px,calc(100vw - 28px));z-index:600}
+  #hdr h1{margin:0;font-size:19px;letter-spacing:.02em}
+  #hdr h1 .dot{color:var(--amber)}
+  #hdr p{margin:4px 0 8px;color:var(--dim);font-size:12.5px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--txt)}
+  .chip b{color:var(--amber);font-weight:650}
+  .attr{margin-top:8px;font-size:11px;color:var(--dim)}
+  .attr a{color:var(--cyan);text-decoration:none}
+  .attr a:hover{text-decoration:underline}
+  .yr{margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+  .yr-row{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
+  .yr-row input{flex:1;accent-color:var(--amber);height:16px;min-width:0}
+  .yr-row b{color:var(--txt);min-width:36px;text-align:right;font-weight:650}
+  .yr-est{font-size:11px;color:var(--dim);margin-top:3px}
+  .yr-est b{color:var(--amber)}
+
+  #tools{position:fixed;top:14px;right:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;z-index:600}
+  button{cursor:pointer;background:rgba(16,26,44,.92);color:var(--txt);border:1px solid var(--line);
+    border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px}
+  button:hover{border-color:var(--cyan)}
+  button.on{border-color:var(--amber);color:var(--amber)}
+
+  #help{position:fixed;left:14px;bottom:14px;padding:9px 13px;font-size:12px;color:var(--dim);max-width:330px;z-index:600}
+  #help b{color:var(--txt);font-weight:600}
+
+  #status{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;padding:7px 16px;
+    font-size:12.5px;border-radius:999px;white-space:nowrap;max-width:calc(100vw - 24px);
+    overflow:hidden;text-overflow:ellipsis;z-index:600}
+  #status b{color:var(--amber)}
+
+  /* ---- Sidebar detalle ---- */
+  #side{position:fixed;top:0;right:0;height:100%;width:min(380px,92vw);z-index:700;
+    transform:translateX(105%);transition:transform .35s ease;
+    background:var(--panel);border-left:1px solid var(--line);backdrop-filter:blur(10px);
+    padding:20px 20px 24px;overflow-y:auto}
+  #side.open{transform:none}
+  #side .close{position:absolute;top:10px;right:10px;width:34px;height:34px;padding:0;
+    border-radius:50%;font-size:16px;line-height:1}
+  .badge{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;
+    color:#08131f;background:var(--amber);border-radius:999px;padding:3px 10px;font-weight:700}
+  .badge.src{background:var(--cyan)}
+  #side h2{margin:12px 0 2px;font-size:21px;line-height:1.25}
+  #side .sub{color:var(--dim);font-size:12.5px;margin:0 0 14px}
+  #side dl{margin:0 0 14px;display:grid;grid-template-columns:96px 1fr;row-gap:7px}
+  #side dt{color:var(--dim);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}
+  #side dd{margin:0;font-size:13.5px;word-break:break-word}
+  #side .summary{border-left:3px solid var(--amber);padding:6px 0 6px 12px;margin:14px 0;
+    color:#eef4fc;font-size:13.5px}
+  #side .summary .lbl{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;
+    letter-spacing:.06em;margin-bottom:4px}
+  #srcLink{display:inline-block;margin-top:6px;background:var(--amber);color:#171006;font-weight:700;
+    text-decoration:none;padding:10px 16px;border-radius:10px;font-size:13.5px}
+  #srcLink:hover{filter:brightness(1.1)}
+  #side .note{margin-top:14px;font-size:11.5px;color:var(--dim)}
+
+  #loader{position:fixed;inset:0;z-index:900;display:flex;flex-direction:column;gap:14px;
+    align-items:center;justify-content:center;background:var(--bg);transition:opacity .5s}
+  #loader.hide{opacity:0;pointer-events:none}
+  .spin{width:44px;height:44px;border-radius:50%;border:3px solid var(--line);
+    border-top-color:var(--amber);animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  #loader p{color:var(--dim);margin:0;font-size:13px}
+  #loader .err{color:#ff9a8a;max-width:560px;text-align:center;padding:0 20px}
+  .tip{background:rgba(6,10,18,.92)!important;border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);font:12.5px/1.4 system-ui,sans-serif;padding:8px 11px;max-width:300px}
+  #countryTip{position:fixed;z-index:800;display:none;pointer-events:none;margin:0}
+  #legend{position:fixed;right:14px;bottom:14px;z-index:600;padding:10px 13px;font-size:11.5px;max-width:264px}
+  #legend .lg-title{font-weight:700;font-size:12px;margin-bottom:6px}
+  #legend .lg-row{display:flex;align-items:center;gap:9px;margin:5px 0;color:var(--txt)}
+  .lg-swatch{width:46px;flex:none;display:flex;justify-content:center;align-items:center}
+  .lg-grad{width:44px;height:11px;border-radius:3px;border:1px solid var(--line);
+    background:linear-gradient(90deg,rgba(255,220,130,.9),rgba(255,190,80,.95),rgba(255,140,50,1),rgba(255,45,45,1))}
+  .lg-dot{width:11px;height:11px;border-radius:50%;background:var(--amber);flex:none}
+  .lg-outline{width:26px;height:15px;border:1.5px solid #8fc3ff;border-radius:2px;background:rgba(120,175,255,.14)}
+  .search{position:relative;margin:2px 0 10px}
+  #searchIn{width:100%;background:rgba(16,26,44,.92);border:1px solid var(--line);color:var(--txt);
+    border-radius:9px;padding:8px 11px;font:inherit;font-size:13px}
+  #searchIn:focus{outline:none;border-color:var(--cyan)}
+  .search-res{position:absolute;top:calc(100% + 6px);left:0;right:0;background:rgba(10,16,28,.97);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden;display:none;z-index:650;
+    box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .search-res.open{display:block}
+  .sr-item{display:block;width:100%;text-align:left;background:none;border:none;border-radius:0;
+    padding:9px 12px;font-size:12.5px;color:var(--txt)}
+  .sr-item:hover,.sr-item.sel{background:rgba(125,180,255,.14)}
+  .sr-item small{display:block;color:var(--dim);font-size:11px}
+  .sr-empty{padding:9px 12px;color:var(--dim);font-size:12px}
+  #shapeSel{background:rgba(16,26,44,.92);color:var(--txt);border:1px solid var(--line);
+    border-radius:8px;padding:5px 7px;font:inherit;font-size:12px;flex:1;min-width:0}
+  .chk{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+  .chk input{accent-color:var(--amber)}
+  .lg-cluster{min-width:21px;height:21px;padding:0 5px;border-radius:999px;background:rgba(255,176,66,.9);
+    color:#171006;font-weight:700;font-size:10.5px;display:flex;align-items:center;justify-content:center}
+  .hdr-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  #btnCollapse{flex:none;width:26px;height:26px;padding:0;border-radius:7px;font-size:13px;line-height:1}
+  #hdr.collapsed .hdr-body{display:none}
+  @media (max-width:640px){ #help{display:none} #hdr p{display:none} #legend{display:none} }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+<div id="map" aria-label="Mapamundi Mercator"></div>
+
+<header id="hdr" class="card">
+  <div class="hdr-top">
+    <h1>🛸 UFO Atlas <span class="dot">·</span> globo UAP</h1>
+    <button id="btnCollapse" type="button" title="Contraer panel">▾</button>
+  </div>
+  <div class="hdr-body" id="hdrBody">
+  <p data-i18n="subtitle">Avistamientos UFO/UAP del mundo en 3D. Datos streameados por área visible: alejate para el calor global, acercá para cargar pines de la zona.</p>
+  <div class="search">
+    <input id="searchIn" type="search" autocomplete="off" data-i18n-ph="searchPh" placeholder="Buscar país, estado o ciudad…">
+    <div id="searchRes" class="search-res"></div>
+  </div>
+  <div class="chips" id="chips"><span class="chip">conectando…</span></div>
+  <div class="yr" data-i18n-title="yrTitle" title="Segmento de años para el mapa de calor (no afecta los pines)">
+    <div class="yr-row"><span data-i18n="from">Desde</span><input id="yrFrom" type="range" min="1905" max="2026" step="1" value="1905"><b id="yrFromLbl">1905</b></div>
+    <div class="yr-row"><span data-i18n="to">Hasta</span><input id="yrTo" type="range" min="1905" max="2026" step="1" value="2026"><b id="yrToLbl">2026</b></div>
+    <div class="yr-est" id="yrEst"></div>
+    <div class="yr-row" style="margin-top:6px">
+      <span data-i18n="shapeLbl">Forma</span>
+      <select id="shapeSel"></select>
+      <label class="chk"><input type="checkbox" id="chkGeipan"><span data-i18n="onlyGeipan">Solo GEIPAN</span></label>
+    </div>
+    <div class="yr-row" style="margin-top:6px">
+      <button id="btnPlay" type="button" title="Animación por años">▶</button>
+      <span data-i18n="exportLbl">Exportar zona visible:</span>
+      <button id="btnCsv" type="button" data-i18n-title="exportTitle" title="Descargar los casos cargados de la zona visible">CSV</button>
+      <button id="btnJson" type="button" data-i18n-title="exportTitle" title="Descargar los casos cargados de la zona visible">JSON</button>
+    </div>
+  </div>
+  <div class="attr">
+    <span data-i18n="attrText">Reportes: NUFORC (nuforc.org) vía The UAP Atlas (theuapatlas.com) y GEIPAN/CNES.</span>
+    <a href="https://theuapatlas.com/data" target="_blank" rel="noopener">UAP Atlas</a> ·
+    <a href="https://nuforc.org/databank/" target="_blank" rel="noopener">NUFORC</a> ·
+    <a href="https://cnes-geipan.fr/" target="_blank" rel="noopener">GEIPAN</a>
+  </div>
+  </div>
+</header>
+
+<nav id="tools">
+  <button data-lang-btn="es" title="Español">ES</button>
+  <button data-lang-btn="en" title="English">EN</button>
+  <button data-lang-btn="pt" title="Português">PT</button>
+  <button id="btnTour" data-i18n="tour" title="Tour por casos famosos">🎬 Tour</button>
+  <button id="btnView" title="Cambiar entre globo 3D y mapamundi Mercator">🗺️ Mapamundi</button>
+  <button id="btnRotate" class="on" data-i18n="btnRotate" title="Rotación automática">⟳ Rotación</button>
+  <button id="btnMode" title="Forzar modo">🔥 Modo: auto</button>
+  <button id="btnHome" data-i18n="btnHome" title="Volver a la vista inicial">⌂ Vista</button>
+</nav>
+
+<aside id="side" aria-label="Detalle del avistamiento">
+  <button class="close" id="btnClose" title="Cerrar (Esc)">✕</button>
+  <span class="badge" id="dShape">—</span>
+  <span class="badge src" id="dSource">—</span>
+  <h2 id="dDate">—</h2>
+  <p class="sub" id="dPlace">—</p>
+  <dl>
+    <dt data-i18n="fDate">Fecha</dt><dd id="dWhen">—</dd>
+    <dt data-i18n="fPlace">Lugar</dt><dd id="dWhere">—</dd>
+    <dt data-i18n="fShape">Forma</dt><dd id="dForm">—</dd>
+    <dt data-i18n="fDuration">Duración</dt><dd id="dDur">—</dd>
+    <dt data-i18n="fCountry">País</dt><dd id="dCountry">—</dd>
+    <dt data-i18n="fCoords">Coords</dt><dd id="dCoords">—</dd>
+  </dl>
+  <div class="summary"><span class="lbl" data-i18n="whatObserved">Qué se observó</span><span id="dSummary">—</span></div>
+  <a id="srcLink" href="#" target="_blank" rel="noopener">Ver reporte original ↗</a>
+  <button id="btnTranslate" style="display:none;margin-left:8px" title="MyMemory (gratis)">Traducir resumen</button>
+  <p class="note" id="dNote"></p>
+</aside>
+
+<div id="help" class="card" data-i18n-html="helpHtml">
+  <b>Arrastrá</b> para rotar · <b>rueda/pellizco</b> para zoom ·
+  <b>click en un pin</b> para ver el caso. Pasá el mouse sobre un país para su nombre.
+</div>
+<div id="status" class="card" data-i18n="loading">Cargando…</div>
+<div id="countryTip" class="tip"></div>
+<div id="legend" class="card">
+  <div class="lg-title" data-i18n="legendTitle">Referencia</div>
+  <div class="lg-row"><span class="lg-swatch"><span class="lg-grad" id="lgGrad"></span></span><span data-i18n="legendHeat">Densidad de reportes (pocos → muchos)</span></div>
+  <div class="lg-row"><span class="lg-swatch"><span class="lg-dot"></span></span><span data-i18n="legendPin">Avistamiento reportado — click para el detalle</span></div>
+  <div class="lg-row"><span class="lg-swatch"><span class="lg-outline"></span></span><span data-i18n="legendOutline">Contorno de país</span></div>
+  <div class="lg-row"><span class="lg-swatch"><span class="lg-cluster">12</span></span><span data-i18n="legendCluster">Burbuja = muchos casos agrupados (número = cantidad)</span></div>
+  <button id="btnPalette" type="button" style="width:100%;margin-top:8px">Paleta</button>
+</div>
+
+<div id="loader">
+  <div class="spin"></div>
+  <p id="loadMsg" data-i18n="loadingGlobe">Cargando globo…</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/globe.gl"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   UFO Atlas — globo 3D + mapamundi Mercator, datos streameados
+   por area visible desde APIs gratuitas (sin keys, CORS abierto).
+
+   Fuente de casos: The UAP Atlas API (NUFORC via theuapatlas.com)
+     GET https://theuapatlas.com/api/export?format=json&country=<ISO>&limit=&offset=
+   - Filtro espacial server-side por pais: solo se baja el pais que
+     esta en pantalla (cache en memoria por sesion). Sin bbox en la API
+     (verificado): el recorte fino por lat/lng se hace en cliente.
+   - Heat global: muestra por offsets equiespaciados de la API
+     (densidad proporcional), sin bajar los 156k registros.
+   - Resumen ("que se observo"): on-demand al clickear, desde los
+     GeoJSON por decada del mismo Atlas, indexados por id de reporte.
+   - GEIPAN/CNES (Francia oficial): GeoJSON propio, on-demand si
+     Francia esta en pantalla.
+   - Sin imagenes de fondo: solo contornos de paises (GeoJSON via
+     jsDelivr) en globo y Mercator. Mas liviano y rapido.
+   - Lugar legible al click: Nominatim/OpenStreetMap (reverse geocode).
+
+   Evaluado y descartado: UFOSINT (702k, /api/map con bbox) no envia
+   CORS y los proxies publicos fallan; HF datasets de UAP gated (401).
+   ============================================================ */
+const $ = id => document.getElementById(id);
+/* i18n propio (sin librerias ni APIs): diccionario ES/EN/PT para la UI.
+   La traduccion automatica solo se usa, opcionalmente, para resúmenes
+   dinamicos (MyMemory, gratis sin key) desde la sidebar. */
+const STR = {
+  es: {
+    title: "UFO Atlas — Globo 3D de avistamientos UAP",
+    subtitle: "Avistamientos UFO/UAP del mundo en 3D. Datos streameados por área visible: alejate para el calor global, acercá para cargar pines de la zona.",
+    searchPh: "Buscar país, estado o ciudad…",
+    searchNoResults: "Sin resultados para «{q}»",
+    typeCountry: "País", typeState: "Estado/Provincia", typeCity: "Ciudad",
+    yrTitle: "Segmento de años para el mapa de calor (no afecta los pines)",
+    from: "Desde", to: "Hasta",
+    estText: "≈ <b>{n}</b> casos en el segmento · heat por muestra proporcional",
+    attrText: "Reportes: NUFORC (nuforc.org) vía The UAP Atlas (theuapatlas.com) y GEIPAN/CNES.",
+    btnMercator: "🗺️ Mapamundi", btnGlobe: "🌍 Globo 3D", btnRotate: "⟳ Rotación", btnHome: "⌂ Vista",
+    modeLabel: "Modo", mode_auto: "auto", mode_heat: "calor", mode_pins: "pines",
+    helpHtml: "<b>Arrastrá</b> para rotar · <b>rueda/pinch</b> para zoom · <b>click en un pin</b> para ver el caso. Pasá el mouse sobre un país para su nombre.",
+    loading: "Cargando…", loadingGlobe: "Cargando globo…",
+    legendTitle: "Referencia",
+    legendHeat: "Densidad de reportes (pocos → muchos)",
+    legendPin: "Avistamiento reportado — click para el detalle",
+    legendOutline: "Contorno de país",
+    collapse: "Contraer panel", expand: "Expandir panel",
+    months: ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],
+    hoursSuffix: "hs", dirN: "N", dirS: "S", dirE: "E", dirW: "O",
+    noData: "sin dato", unknown: "desconocida",
+    durSec: "{n} seg", durMin: "{n} min", durH: "{n} h", durDays: "{n} días",
+    chipTotal: "{n} casos totales", chipMemory: "{n} en memoria", chipCountries: "{n} países cargados", connecting: "conectando…",
+    heatProgress: "Armando mapa de calor global… {p}%",
+    statusHeatGlobe: "Mapa de calor global — <b>acercá el zoom</b>: se streamean los países en pantalla",
+    statusHeatMerc: "Mapamundi Mercator · mapa de calor — <b>acercá el zoom</b>: se streamean los países en pantalla",
+    statusStreaming: "Streameando casos de {names}{more} ({n} países)", statusStreamingMore: "…",
+    pinsThinned: "<b>{a}</b> pines de {b} en la zona — acercá más para ver todos",
+    pinsCount: "<b>{a}</b> casos en esta zona",
+    clickPin: " · click en un pin", clickPinMerc: " · click en un pin · <i>Mercator</i>",
+    errCountries: " · <i>error en {n} países</i>", clickForCase: "clic para ver el caso",
+    fDate: "Fecha", fPlace: "Lugar", fShape: "Forma", fDuration: "Duración", fCountry: "País", fCoords: "Coords",
+    whatObserved: "Qué se observó", viewOriginal: "Ver reporte original",
+    translateBtn: "Traducir resumen", translating: "Traduciendo…", translateFail: "Fallo la traducción",
+    shapeBadge: "forma: {s}", shapeUnknownBadge: "forma: desconocida",
+    searchingPlace: "buscando lugar…", searchingSummary: "buscando resumen…",
+    noSummary: "Forma reportada: {s}. Ver el reporte original para el detalle.",
+    noteDisclaimer: "Reporte testimonial: NUFORC no lo verifica y la calidad varía mucho (algunos traen foto/video y varios testigos; la mayoría, solo una descripción breve). Los casos GEIPAN sí son investigados oficialmente. Coordenadas a nivel ciudad/región, no el punto exacto.",
+    failGlobe: "No se pudo cargar la librería del globo 3D (CDN globe.gl). Revisá tu conexión y recargá la página.",
+    failSample: "No se pudo streamear la muestra de casos (The UAP Atlas API). Revisá tu conexión y recargá.<br>Detalle: {detail}",
+    shapeLbl: "Forma", allShapes: "Todas las formas", onlyGeipan: "Solo GEIPAN",
+    play: "▶ Animación por años", pause: "⏸ Pausa",
+    exportLbl: "Exportar zona visible:", exportTitle: "Descargar los casos cargados de la zona visible",
+    tour: "🎬 Tour", tourStop: "⏹ Detener tour",
+    palette: "Paleta", paletteStd: "estándar", paletteCb: "daltónica",
+    legendCluster: "Burbuja = muchos casos agrupados (número = cantidad)",
+    estGeipan: "<b>{n}</b> casos GEIPAN en el segmento",
+    shape_light: "Luz", shape_circle: "Círculo", shape_triangle: "Triángulo", shape_other: "Otro",
+    shape_unknown: "Desconocida", shape_fireball: "Bola de fuego", shape_disk: "Disco", shape_sphere: "Esfera",
+    shape_oval: "Óvalo", shape_orb: "Orbe", shape_formation: "Formación", shape_changing: "Cambiante",
+    shape_cigar: "Cigarro", shape_rectangle: "Rectángulo", shape_cylinder: "Cilindro",
+  },
+  en: {
+    title: "UFO Atlas — 3D Globe of UAP Sightings",
+    subtitle: "UFO/UAP sightings around the world in 3D. Data streamed by visible area: zoom out for the global heatmap, zoom in to load pins for the region.",
+    searchPh: "Search country, state or city…",
+    searchNoResults: "No results for «{q}»",
+    typeCountry: "Country", typeState: "State/Province", typeCity: "City",
+    yrTitle: "Year range for the heatmap (does not affect pins)",
+    from: "From", to: "To",
+    estText: "≈ <b>{n}</b> cases in this range · heat from proportional sample",
+    attrText: "Reports: NUFORC (nuforc.org) via The UAP Atlas (theuapatlas.com) and GEIPAN/CNES.",
+    btnMercator: "🗺️ World map", btnGlobe: "🌍 3D Globe", btnRotate: "⟳ Rotation", btnHome: "⌂ View",
+    modeLabel: "Mode", mode_auto: "auto", mode_heat: "heat", mode_pins: "pins",
+    helpHtml: "<b>Drag</b> to rotate · <b>scroll/pinch</b> to zoom · <b>click a pin</b> to see the case. Hover a country for its name.",
+    loading: "Loading…", loadingGlobe: "Loading globe…",
+    legendTitle: "Legend",
+    legendHeat: "Report density (few → many)",
+    legendPin: "Reported sighting — click for details",
+    legendOutline: "Country outline",
+    collapse: "Collapse panel", expand: "Expand panel",
+    months: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
+    hoursSuffix: "h", dirN: "N", dirS: "S", dirE: "E", dirW: "W",
+    noData: "no data", unknown: "unknown",
+    durSec: "{n} sec", durMin: "{n} min", durH: "{n} h", durDays: "{n} days",
+    chipTotal: "{n} total cases", chipMemory: "{n} in memory", chipCountries: "{n} countries loaded", connecting: "connecting…",
+    heatProgress: "Building global heatmap… {p}%",
+    statusHeatGlobe: "Global heatmap — <b>zoom in</b>: on-screen countries are streamed",
+    statusHeatMerc: "Mercator world map · heatmap — <b>zoom in</b>: on-screen countries are streamed",
+    statusStreaming: "Streaming cases from {names}{more} ({n} countries)", statusStreamingMore: "…",
+    pinsThinned: "<b>{a}</b> pins of {b} in this area — zoom in more to see all",
+    pinsCount: "<b>{a}</b> cases in this area",
+    clickPin: " · click a pin", clickPinMerc: " · click a pin · <i>Mercator</i>",
+    errCountries: " · <i>error in {n} countries</i>", clickForCase: "click to see the case",
+    fDate: "Date", fPlace: "Place", fShape: "Shape", fDuration: "Duration", fCountry: "Country", fCoords: "Coords",
+    whatObserved: "What was observed", viewOriginal: "View original report",
+    translateBtn: "Translate summary", translating: "Translating…", translateFail: "Translation failed",
+    shapeBadge: "shape: {s}", shapeUnknownBadge: "shape: unknown",
+    searchingPlace: "finding place…", searchingSummary: "finding summary…",
+    noSummary: "Reported shape: {s}. See the original report for details.",
+    noteDisclaimer: "Eyewitness report: NUFORC does not verify reports and quality varies widely (some include photo/video and multiple witnesses; most are just a brief description). GEIPAN cases are officially investigated. Coordinates are city/region level, not the exact spot.",
+    failGlobe: "Could not load the 3D globe library (globe.gl CDN). Check your connection and reload the page.",
+    failSample: "Could not stream the case sample (The UAP Atlas API). Check your connection and reload.<br>Detail: {detail}",
+    shapeLbl: "Shape", allShapes: "All shapes", onlyGeipan: "GEIPAN only",
+    play: "▶ Play years", pause: "⏸ Pause",
+    exportLbl: "Export visible area:", exportTitle: "Download loaded cases for the visible area",
+    tour: "🎬 Tour", tourStop: "⏹ Stop tour",
+    palette: "Palette", paletteStd: "standard", paletteCb: "colorblind-safe",
+    legendCluster: "Bubble = many grouped cases (number = count)",
+    estGeipan: "<b>{n}</b> GEIPAN cases in this range",
+    shape_light: "Light", shape_circle: "Circle", shape_triangle: "Triangle", shape_other: "Other",
+    shape_unknown: "Unknown", shape_fireball: "Fireball", shape_disk: "Disk", shape_sphere: "Sphere",
+    shape_oval: "Oval", shape_orb: "Orb", shape_formation: "Formation", shape_changing: "Changing",
+    shape_cigar: "Cigar", shape_rectangle: "Rectangle", shape_cylinder: "Cylinder",
+  },
+  pt: {
+    title: "UFO Atlas — Globo 3D de avistamentos UAP",
+    subtitle: "Avistamentos OVNI/UAP do mundo em 3D. Dados transmitidos pela área visível: afaste para ver o calor global, aproxime para carregar pins da região.",
+    searchPh: "Buscar país, estado ou cidade…",
+    searchNoResults: "Sem resultados para «{q}»",
+    typeCountry: "País", typeState: "Estado/Província", typeCity: "Cidade",
+    yrTitle: "Segmento de anos para o mapa de calor (não afeta os pins)",
+    from: "De", to: "Até",
+    estText: "≈ <b>{n}</b> casos no segmento · calor por amostra proporcional",
+    attrText: "Relatos: NUFORC (nuforc.org) via The UAP Atlas (theuapatlas.com) e GEIPAN/CNES.",
+    btnMercator: "🗺️ Planisfério", btnGlobe: "🌍 Globo 3D", btnRotate: "⟳ Rotação", btnHome: "⌂ Vista",
+    modeLabel: "Modo", mode_auto: "auto", mode_heat: "calor", mode_pins: "pins",
+    helpHtml: "<b>Arraste</b> para girar · <b>rodinha/pinça</b> para zoom · <b>clique em um pin</b> para ver o caso. Passe o mouse sobre um país para o nome.",
+    loading: "Carregando…", loadingGlobe: "Carregando globo…",
+    legendTitle: "Referência",
+    legendHeat: "Densidade de relatos (poucos → muitos)",
+    legendPin: "Avistamento relatado — clique para detalhes",
+    legendOutline: "Contorno de país",
+    collapse: "Recolher painel", expand: "Expandir painel",
+    months: ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],
+    hoursSuffix: "h", dirN: "N", dirS: "S", dirE: "L", dirW: "O",
+    noData: "sem dados", unknown: "desconhecida",
+    durSec: "{n} seg", durMin: "{n} min", durH: "{n} h", durDays: "{n} dias",
+    chipTotal: "{n} casos no total", chipMemory: "{n} em memória", chipCountries: "{n} países carregados", connecting: "conectando…",
+    heatProgress: "Montando mapa de calor global… {p}%",
+    statusHeatGlobe: "Mapa de calor global — <b>aproxime o zoom</b>: os países em tela são transmitidos",
+    statusHeatMerc: "Planisfério Mercator · mapa de calor — <b>aproxime o zoom</b>: os países em tela são transmitidos",
+    statusStreaming: "Transmitindo casos de {names}{more} ({n} países)", statusStreamingMore: "…",
+    pinsThinned: "<b>{a}</b> pins de {b} na região — aproxime mais para ver todos",
+    pinsCount: "<b>{a}</b> casos nesta região",
+    clickPin: " · clique em um pin", clickPinMerc: " · clique em um pin · <i>Mercator</i>",
+    errCountries: " · <i>erro em {n} países</i>", clickForCase: "clique para ver o caso",
+    fDate: "Data", fPlace: "Local", fShape: "Forma", fDuration: "Duração", fCountry: "País", fCoords: "Coords",
+    whatObserved: "O que foi observado", viewOriginal: "Ver relato original",
+    translateBtn: "Traduzir resumo", translating: "Traduzindo…", translateFail: "Falha na tradução",
+    shapeBadge: "forma: {s}", shapeUnknownBadge: "forma: desconhecida",
+    searchingPlace: "buscando local…", searchingSummary: "buscando resumo…",
+    noSummary: "Forma relatada: {s}. Veja o relato original para detalhes.",
+    noteDisclaimer: "Relato testemunhal: o NUFORC não o verifica e a qualidade varia muito (alguns têm foto/vídeo e várias testemunhas; a maioria, apenas uma breve descrição). Os casos GEIPAN são investigados oficialmente. Coordenadas em nível de cidade/região, não o ponto exato.",
+    failGlobe: "Não foi possível carregar a biblioteca do globo 3D (CDN globe.gl). Verifique sua conexão e recarregue a página.",
+    failSample: "Não foi possível transmitir a amostra de casos (API The UAP Atlas). Verifique sua conexão e recarregue.<br>Detalhe: {detail}",
+    shapeLbl: "Forma", allShapes: "Todas as formas", onlyGeipan: "Só GEIPAN",
+    play: "▶ Animação por anos", pause: "⏸ Pausar",
+    exportLbl: "Exportar área visível:", exportTitle: "Baixar os casos carregados da área visível",
+    tour: "🎬 Tour", tourStop: "⏹ Parar tour",
+    palette: "Paleta", paletteStd: "padrão", paletteCb: "para daltônicos",
+    legendCluster: "Bolha = muitos casos agrupados (número = quantidade)",
+    estGeipan: "<b>{n}</b> casos GEIPAN no segmento",
+    shape_light: "Luz", shape_circle: "Círculo", shape_triangle: "Triângulo", shape_other: "Outro",
+    shape_unknown: "Desconhecida", shape_fireball: "Bola de fogo", shape_disk: "Disco", shape_sphere: "Esfera",
+    shape_oval: "Oval", shape_orb: "Orbe", shape_formation: "Formação", shape_changing: "Mutante",
+    shape_cigar: "Charuto", shape_rectangle: "Retângulo", shape_cylinder: "Cilindro",
+  },
+};
+let LANG = (() => {
+  try { const s = localStorage.getItem("ufo-lang"); if (s && STR[s]) return s; } catch (e) {}
+  const n = (navigator.language || "es").slice(0, 2).toLowerCase();
+  return n || "es"; // sin diccionario propio: ensureLangDict() lo traduce o cae a EN
+})();
+function t(key, vars) {
+  let s = (STR[LANG] && STR[LANG][key]) ?? STR.en[key] ?? STR.es[key] ?? key;
+  if (vars) for (const k in vars) s = String(s).replaceAll("{" + k + "}", vars[k]);
+  return s;
+}
+function fmtNum(n) {
+  return n.toLocaleString(LANG === "pt" ? "pt-BR" : LANG);
+}
+function localeTag() { return LANG === "pt" ? "pt-BR" : LANG === "en" ? "en-US" : LANG; }
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-lang-btn]").forEach(b =>
+    b.classList.toggle("on", b.dataset.langBtn === LANG));
+  $("btnView").textContent = state.view === "mercator" ? t("btnGlobe") : t("btnMercator");
+  $("btnMode").textContent = "🔥 " + t("modeLabel") + ": " + t("mode_" + state.modePref);
+  $("btnCollapse").title = t($("hdr").classList.contains("collapsed") ? "expand" : "collapse");
+  rebuildShapeOptions();
+  applyPalette();
+  if (typeof tourTimer !== "undefined" && tourTimer) $("btnTour").textContent = t("tourStop");
+  state.lastStatusKey = "";
+  updateChips();
+  updateYearEst();
+  if (state.view === "mercator") refreshMercator(); else scheduleGlobe();
+  if (state.currentRec && $("side").classList.contains("open")) openSidebar(state.currentRec);
+}
+function setLanguage(l) {
+  if (!STR[l]) return;
+  LANG = l;
+  try { localStorage.setItem("ufo-lang", l); } catch (e) {}
+  applyI18n();
+  updateHash();
+}
+document.querySelectorAll("[data-lang-btn]").forEach(b =>
+  b.addEventListener("click", () => setLanguage(b.dataset.langBtn)));
+/* Idiomas fuera del diccionario (detectados del navegador): se traducen los
+   strings planos EN->lang via MyMemory (gratis, sin key, no-Google), en lotes
+   de ~420 caracteres (limite por request), y se cachean en localStorage.
+   Los templates con HTML quedan en EN (la MT los rompe). Si falla: EN. */
+async function ensureLangDict(lang) {
+  if (!lang || STR[lang] || lang === "en") return;
+  try {
+    const cached = localStorage.getItem("ufo-str-" + lang);
+    if (cached) { STR[lang] = JSON.parse(cached); return; }
+  } catch (e) {}
+  const keys = Object.keys(STR.en).filter(k =>
+    typeof STR.en[k] === "string" && !STR.en[k].includes("<"));
+  const batches = [];
+  let cur = [], curLen = 0;
+  for (const k of keys) {
+    const len = STR.en[k].length + 5;
+    if (curLen + len > 420 && cur.length) { batches.push(cur); cur = []; curLen = 0; }
+    cur.push(k); curLen += len;
+  }
+  if (cur.length) batches.push(cur);
+  const dict = Object.assign({}, STR.en);
+  let okAny = false;
+  for (const batch of batches) {
+    try {
+      const q = batch.map(k => STR.en[k]).join("\n@@@\n");
+      const url = "https://api.mymemory.translated.net/get?q=" +
+        encodeURIComponent(q) + "&langpair=en|" + encodeURIComponent(lang);
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const j = await res.json();
+      const translated = String(j?.responseData?.translatedText || "");
+      const parts = translated.split("@@@").map(s => s.trim());
+      if (parts.length !== batch.length) continue;
+      batch.forEach((k, i) => { if (parts[i]) { dict[k] = parts[i]; okAny = true; } });
+    } catch (e) { /* reintenta con el siguiente lote */ }
+  }
+  if (!okAny) { LANG = "en"; return; }
+  STR[lang] = dict;
+  try { localStorage.setItem("ufo-str-" + lang, JSON.stringify(dict)); } catch (e) {}
+}
+// Sin texturas de imagen (ni globo ni Mercator): solo contornos de paises.
+const COUNTRIES_URL = "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
+const ATLAS_API = "https://theuapatlas.com/api/export";
+const GEIPAN_URL = "https://theuapatlas.com/data/geipan.geojson";
+const DECADE_GEOJSON = [
+  [1990, "https://theuapatlas.com/data/sightings/pre-1990.geojson"],
+  [2000, "https://theuapatlas.com/data/sightings/1990s.geojson"],
+  [2010, "https://theuapatlas.com/data/sightings/2000s.geojson"],
+  [2020, "https://theuapatlas.com/data/sightings/2010s.geojson"],
+  [2030, "https://theuapatlas.com/data/sightings/2020s.geojson"],
+];
+const HOME = { lat: -32, lng: -63, altitude: 2.6 };
+const MERC_HOME = { lat: -32, lng: -63, zoom: 3 };
+const HEAT_ENTER_ALT = 1.55, PINS_ENTER_ALT = 1.35;
+const MAX_PINS = 2500;
+const HEAT_DEG = 2;
+
+const state = {
+  view: "globe",           // globe | mercator
+  mode: "heat",            // heat | pins
+  modePref: "auto",        // auto | heat | pins
+  totalKnown: null,        // total casos API (156k)
+  heatCells: new Map(),    // "latB,lngB" -> [sumLat,sumLng,n] (de la muestra)
+  sampleRecords: [],       // muestra del heat [{lat,lng,y,shape}] para year/shape filters
+  yearFrom: 1905, yearTo: 2026,
+  shapeFilter: "", geipanOnly: false, geipanRecords: null,
+  palette: "std",          // std | cb (daltónica)
+  currentRec: null,
+  heat: [],                // [{lat,lng,w}]
+  heatMaxW: 1,
+  countryCache: new Map(), // ISO -> [records] (completos, de la API)
+  countryLoading: new Map(),// ISO -> Promise en curso
+  geipanLoaded: false,
+  countryBBox: new Map(),  // ISO -> {s,n,w,e,name}
+  countryFeatures: [],     // GeoJSON de paises (contornos para ambas vistas)
+  countryFeatureById: new Map(),
+  decadeSummary: new Map(),// decadeStart -> Map(idNUFORC -> resumen)
+  geoCache: new Map(),
+  mercCount: 0,
+  recordsInMemory: 0,
+  lastStatusKey: "",
+};
+
+/* ---------- utilidades ---------- */
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function fmtCoord(lat, lng) {
+  return Math.abs(lat).toFixed(3) + "°" + (lat >= 0 ? t("dirN") : t("dirS")) + ", " +
+         Math.abs(lng).toFixed(3) + "°" + (lng >= 0 ? t("dirE") : t("dirW"));
+}
+function fmtDuration(sec) {
+  if (sec == null || !isFinite(sec) || sec <= 0) return t("noData");
+  if (sec < 60) return t("durSec", { n: sec });
+  if (sec < 3600) return t("durMin", { n: Math.round(sec / 60) });
+  if (sec < 86400) return t("durH", { n: Math.round(sec / 36) / 100 });
+  return t("durDays", { n: Math.round(sec / 86400) });
+}
+function fmtDateTime(s) {
+  if (!s) return t("noData");
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (!m) return s;
+  const mes = new Intl.DateTimeFormat(localeTag(), { month: "short" })
+    .format(new Date(2000, +m[2] - 1, 1)).replace(/\.$/, "");
+  let out = m[1] + " · " + (+m[3]) + " " + mes;
+  if (m[4]) out += " · " + m[4] + ":" + m[5] + " " + t("hoursSuffix");
+  return out;
+}
+function setStatus(html, key) {
+  const k = key || html;
+  if (state.lastStatusKey === k) return;
+  state.lastStatusKey = k;
+  $("status").innerHTML = html;
+}
+function fail(msg) {
+  $("loadMsg").className = "err";
+  $("loadMsg").innerHTML = msg;
+  document.querySelector("#loader .spin").style.display = "none";
+}
+function latLngToVec(lat, lng) {
+  const phi = lat * Math.PI / 180, lam = lng * Math.PI / 180;
+  return [Math.cos(phi) * Math.cos(lam), Math.sin(phi), Math.cos(phi) * Math.sin(lam)];
+}
+function cleanDateTime(text) {
+  let s = String(text || "").trim().replace("T", " ");
+  s = s.replace(/([+-]\d{2}:?\d{2}|Z)$/, "");
+  if (s.endsWith(":00")) s = s.slice(0, -3);
+  return s.trim();
+}
+function cleanSummary(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().slice(0, 280);
+}
+function nuforcId(url) {
+  const m = String(url || "").match(/[?&]id=(\d+)/);
+  return m ? m[1] : null;
+}
+function wrapLng(lng) { return ((lng + 540) % 360) - 180; }
+function lngIn(lng, west, east) {
+  if (east - west >= 360) return true;
+  const w = wrapLng(west), e = wrapLng(east);
+  return w <= e ? (lng >= w && lng <= e) : (lng >= w || lng <= e);
+}
+
+/* ---------- normalizacion de registros ---------- */
+function mkRecord(o) {
+  let lat = +o.lat, lng = +o.lng;
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  // jitter deterministico +/-0,02° por id: decenas de casos comparten centroide de ciudad
+  // y sin jitter los pines se apilan en un solo punto indistinguible.
+  const seedStr = String(o.url || "") + String(o.dt || "");
+  let h = 0;
+  for (let i = 0; i < seedStr.length; i++) h = ((h * 31) + seedStr.charCodeAt(i)) >>> 0;
+  lat = Math.round((lat + (((h % 1000) / 1000) - 0.5) * 0.04) * 10000) / 10000;
+  lng = Math.round((lng + ((((h >> 10) % 1000) / 1000) - 0.5) * 0.04) * 10000) / 10000;
+  const [x, y, z] = latLngToVec(lat, lng);
+  return {
+    dt: cleanDateTime(o.dt), lat, lng,
+    shape: String(o.shape || "").toLowerCase(),
+    dur: (o.dur == null ? null : +o.dur),
+    country: String(o.country || "").toUpperCase(),
+    sum: cleanSummary(o.sum), url: String(o.url || ""),
+    srcId: o.srcId || nuforcId(o.url), x, y, z,
+  };
+}
+function apiRecord(r) {
+  return mkRecord({ dt: r.datetime, lat: r.lat, lng: r.lng, shape: r.shape,
+    dur: r.durationSec, country: r.country, sum: "", url: r.sourceUrl });
+}
+function geipanRecord(f) {
+  const c = ((f.geometry || {}).coordinates || []);
+  const p = f.properties || {};
+  return mkRecord({ dt: p.datetime, lat: c[1], lng: c[0],
+    shape: ("GEIPAN " + (p.class || "")).trim(), dur: null, country: "FRA",
+    sum: p.summary, url: p.sourceUrl, srcId: null });
+}
+
+/* ---------- API UAP Atlas ---------- */
+async function apiFetch(params) {
+  const qs = new URLSearchParams(Object.assign({ format: "json" }, params));
+  const res = await fetch(ATLAS_API + "?" + qs.toString());
+  if (!res.ok) throw new Error("Atlas API HTTP " + res.status);
+  return res.json(); // {total, count, records}
+}
+async function fetchCountry(code) {
+  if (state.countryCache.has(code)) return state.countryCache.get(code);
+  if (state.countryLoading.has(code)) return state.countryLoading.get(code);
+  const promise = (async () => {
+    const all = [];
+    let offset = 0, total = Infinity;
+    while (offset < total) {
+      const page = await apiFetch({ country: code, limit: 50000, offset });
+      total = page.total ?? 0;
+      const recs = (page.records || []).map(apiRecord).filter(Boolean);
+      all.push(...recs);
+      offset += (page.records || []).length;
+      if (!(page.records || []).length) break;
+    }
+    if (code === "FRA" && !state.geipanLoaded) {
+      try {
+        const gj = await (await fetch(GEIPAN_URL)).json();
+        (gj.features || []).forEach(f => { const r = geipanRecord(f); if (r) all.push(r); });
+        state.geipanLoaded = true;
+      } catch (e) { console.warn("GEIPAN no cargado:", e); }
+    }
+    state.countryCache.set(code, all);
+    state.recordsInMemory += all.length;
+    updateChips();
+    return all;
+  })();
+  state.countryLoading.set(code, promise);
+  try { return await promise; }
+  finally { state.countryLoading.delete(code); }
+}
+let geipanPromise = null;
+async function loadGeipanRecords() {
+  if (state.geipanRecords) return state.geipanRecords;
+  if (!geipanPromise) geipanPromise = (async () => {
+    const gj = await (await fetch(GEIPAN_URL)).json();
+    state.geipanRecords = (gj.features || []).map(geipanRecord).filter(Boolean);
+    return state.geipanRecords;
+  })();
+  return geipanPromise;
+}
+async function loadHeatSample() {
+  const PAGE = 2000, PAGES = 24;
+  const first = await apiFetch({ limit: PAGE, offset: 0 });
+  state.totalKnown = first.total ?? null;
+  const total = state.totalKnown || 150000;
+  const ingest = recs => {
+    for (const r of recs) {
+      const y = parseInt(r.dt.slice(0, 4), 10);
+      state.sampleRecords.push({ lat: r.lat, lng: r.lng, y: isFinite(y) ? y : 0, shape: r.shape || "" });
+    }
+  };
+  ingest((first.records || []).map(apiRecord).filter(Boolean));
+  const stride = Math.max(PAGE, Math.floor(total / PAGES));
+  const offsets = [];
+  for (let i = 1; i < PAGES; i++) { const o = i * stride; if (o < total) offsets.push(o); }
+  let done = 0;
+  const queue = [...offsets];
+  async function worker() {
+    while (queue.length) {
+      const o = queue.shift();
+      try {
+        const page = await apiFetch({ limit: PAGE, offset: o });
+        ingest((page.records || []).map(apiRecord).filter(Boolean));
+      } catch (e) { console.warn("muestra heat offset", o, e); }
+      done++;
+      setStatus(t("heatProgress", { p: Math.round((done + 1) / PAGES * 100) }));
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, worker));
+  rebuildHeat();
+}
+function rebuildHeat() {
+  // Re-agrega celdas con segmento de años + filtro de forma (o solo GEIPAN).
+  const cells = new Map();
+  const { yearFrom, yearTo } = state;
+  const addCell = (lat, lng) => {
+    const key = Math.floor(lat / HEAT_DEG) + "," + Math.floor(lng / HEAT_DEG);
+    let c = cells.get(key);
+    if (!c) { c = [0, 0, 0]; cells.set(key, c); }
+    c[0] += lat; c[1] += lng; c[2]++;
+  };
+  if (state.geipanOnly) {
+    for (const r of (state.geipanRecords || [])) {
+      const y = parseInt(r.dt.slice(0, 4), 10);
+      if (isFinite(y) && y >= yearFrom && y <= yearTo) addCell(r.lat, r.lng);
+    }
+  } else {
+    const fullRange = yearFrom <= 1905 && yearTo >= 2026;
+    for (const r of state.sampleRecords) {
+      if (!fullRange && (r.y < yearFrom || r.y > yearTo)) continue;
+      if (state.shapeFilter && r.shape !== state.shapeFilter) continue;
+      addCell(r.lat, r.lng);
+    }
+  }
+  state.heatCells = cells;
+  state.heat = [...cells.values()].map(([slat, slng, n]) =>
+    ({ lat: slat / n, lng: slng / n, w: n }));
+  state.heatMaxW = state.heat.reduce((m, c) => Math.max(m, c.w), 1);
+  updateYearEst();
+}
+function updateYearEst() {
+  const el = $("yrEst");
+  if (!el) return;
+  const { yearFrom, yearTo } = state;
+  if (state.geipanOnly) {
+    if (!state.geipanRecords) { el.innerHTML = ""; return; }
+    const f = state.geipanRecords.filter(r => {
+      const y = parseInt(r.dt.slice(0, 4), 10);
+      return isFinite(y) && y >= yearFrom && y <= yearTo;
+    }).length;
+    el.innerHTML = t("estGeipan", { n: fmtNum(f) });
+    return;
+  }
+  const n = state.sampleRecords.length;
+  if (!n || !state.totalKnown) { el.innerHTML = ""; return; }
+  const fullRange = yearFrom <= 1905 && yearTo >= 2026;
+  const f = state.sampleRecords.filter(r =>
+    (fullRange || (r.y >= yearFrom && r.y <= yearTo)) &&
+    (!state.shapeFilter || r.shape === state.shapeFilter)).length;
+  const est = Math.round(f * state.totalKnown / n);
+  el.innerHTML = t("estText", { n: fmtNum(est) });
+}
+function updateChips() {
+  if (!state.totalKnown) {
+    $("chips").innerHTML = "<span class='chip'>" + esc(t("connecting")) + "</span>";
+    return;
+  }
+  $("chips").innerHTML =
+    "<span class='chip'><b>" + esc(t("chipTotal", { n: fmtNum(state.totalKnown) })) + "</b></span>" +
+    "<span class='chip'><b>" + esc(t("chipMemory", { n: fmtNum(state.recordsInMemory) })) + "</b></span>" +
+    "<span class='chip'><b>" + esc(t("chipCountries", { n: fmtNum(state.countryCache.size) })) + "</b></span>";
+}
+
+/* ---------- paises: fronteras + bbox por pais ---------- */
+function flattenCoords(coords, box) {
+  if (!Array.isArray(coords)) return;
+  if (typeof coords[0] === "number") {
+    const [lng, lat] = coords;
+    if (lat < box.s) box.s = lat; if (lat > box.n) box.n = lat;
+    if (lng < box.w) box.w = lng; if (lng > box.e) box.e = lng;
+    return;
+  }
+  for (const c of coords) flattenCoords(c, box);
+}
+async function streamCountries() {
+  try {
+    const gj = await (await fetch(COUNTRIES_URL)).json();
+    for (const f of gj.features || []) {
+      const code = String(f.id || "").toUpperCase();
+      if (!code) continue;
+      const box = { s: 90, n: -90, w: 180, e: -180, name: (f.properties || {}).name || code };
+      flattenCoords((f.geometry || {}).coordinates, box);
+      state.countryBBox.set(code, box);
+    }
+    state.countryFeatures = gj.features || [];
+    state.countryFeatureById = new Map(state.countryFeatures.map(f => [String(f.id || "").toUpperCase(), f]));
+    if (world) world.polygonsData(gj.features || []);
+    if (leafletMap) addMercatorOutlines(); // Mercator ya abierto: dibujar contornos
+  } catch (e) { console.warn("Países no cargados:", e); }
+}
+function angularDist(lat1, lng1, lat2, lng2) {
+  const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+  const dl = (lng2 - lng1) * Math.PI / 180;
+  return Math.acos(Math.min(1, Math.max(-1,
+    Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl)))) * 180 / Math.PI;
+}
+function countriesInBox(s, n, w, e, circle) {
+  const out = [];
+  for (const [code, b] of state.countryBBox) {
+    if (b.n < s || b.s > n) continue;
+    if (circle) {
+      // solo paises cuyo bbox toca realmente el casquete visible (evita over-fetch)
+      const clat = (b.s + b.n) / 2, clng = (b.w + b.e) / 2;
+      const radius = Math.min(Math.hypot(b.n - b.s, b.e - b.w) / 2, 18);
+      if (angularDist(circle.lat, circle.lng, clat, clng) > circle.capDeg + radius) continue;
+    }
+    // solape lng con wrap: paises cuyo rango toca [w,e] (normalizado)
+    let overlap = false;
+    if (e - w >= 360) overlap = true;
+    else {
+      const wN = wrapLng(w), eN = wrapLng(e);
+      const ranges = wN <= eN ? [[wN, eN]] : [[wN, 180], [-180, eN]];
+      for (const [rw, re] of ranges) if (b.w <= re && b.e >= rw) { overlap = true; break; }
+    }
+    if (overlap) out.push(code);
+  }
+  return out;
+}
+
+/* ---------- sidebar ---------- */
+function sourceLabel(url) {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, "");
+    return h.includes("geipan") ? "GEIPAN / CNES" : "NUFORC";
+  } catch { return "fuente"; }
+}
+async function reversePlace(lat, lng) {
+  const key = lat.toFixed(2) + "," + lng.toFixed(2);
+  if (state.geoCache.has(key)) return state.geoCache.get(key);
+  let txt = null;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000); // sin respuesta en 6s: fallback a coords
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=" +
+      encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng),
+      { headers: { "Accept": "application/json" }, signal: ctl.signal });
+    clearTimeout(timer);
+    if (r.ok) {
+      const j = await r.json();
+      txt = j.display_name ? String(j.display_name).split(",").slice(0, 3).join(",") : null;
+    }
+  } catch { /* sin red: queda coords */ }
+  state.geoCache.set(key, txt);
+  return txt;
+}
+async function enrichSummary(rec) {
+  if (rec.sum || !rec.srcId) return rec.sum;
+  const year = parseInt(rec.dt.slice(0, 4), 10);
+  if (!isFinite(year)) return "";
+  const entry = DECADE_GEOJSON.find(([start]) => year < start);
+  if (!entry) return "";
+  const [decadeStart, url] = entry;
+  if (!state.decadeSummary.has(decadeStart)) {
+    const gj = await (await fetch(url)).json();
+    const map = new Map();
+    for (const f of gj.features || []) {
+      const id = nuforcId((f.properties || {}).sourceUrl);
+      if (id) map.set(id, cleanSummary((f.properties || {}).summary));
+    }
+    state.decadeSummary.set(decadeStart, map);
+  }
+  rec.sum = state.decadeSummary.get(decadeStart).get(rec.srcId) || "";
+  return rec.sum;
+}
+function openSidebar(rec) {
+  state.currentRec = rec;
+  const cn = state.countryBBox.get(rec.country);
+  $("dShape").textContent = rec.shape ? t("shapeBadge", { s: rec.shape }) : t("shapeUnknownBadge");
+  const src = sourceLabel(rec.url);
+  $("dSource").textContent = src;
+  $("dDate").textContent = fmtDateTime(rec.dt);
+  $("dPlace").textContent = (cn ? cn.name + " · " : "") + fmtCoord(rec.lat, rec.lng);
+  $("dWhen").textContent = rec.dt ? rec.dt.replace(" ", " · ") : t("noData");
+  $("dWhere").textContent = t("searchingPlace");
+  $("dForm").textContent = rec.shape || t("unknown");
+  $("dDur").textContent = fmtDuration(rec.dur);
+  $("dCountry").textContent = cn ? (cn.name + " (" + rec.country + ")") : (rec.country || "—");
+  $("dCoords").textContent = rec.lat.toFixed(4) + ", " + rec.lng.toFixed(4);
+  $("dSummary").textContent = rec.translated || rec.sum || t("searchingSummary");
+  const link = $("srcLink");
+  link.href = rec.url || "#";
+  link.textContent = t("viewOriginal") + " (" + src + ") ↗";
+  $("dNote").textContent = t("noteDisclaimer");
+  updateTranslateBtn(rec);
+  $("side").classList.add("open");
+  reversePlace(rec.lat, rec.lng).then(place => {
+    if ($("side").classList.contains("open") && state.currentRec === rec)
+      $("dWhere").textContent = place ||
+        ((cn ? cn.name + " · " : "") + fmtCoord(rec.lat, rec.lng));
+  });
+  enrichSummary(rec).then(sum => {
+    if (!$("side").classList.contains("open") || state.currentRec !== rec) return;
+    $("dSummary").textContent = rec.translated || sum ||
+      t("noSummary", { s: rec.shape || t("unknown") });
+    updateTranslateBtn(rec);
+  }).catch(() => {
+    if ($("side").classList.contains("open") && state.currentRec === rec) {
+      $("dSummary").textContent = rec.translated ||
+        t("noSummary", { s: rec.shape || t("unknown") });
+      updateTranslateBtn(rec);
+    }
+  });
+}
+function closeSidebar() { $("side").classList.remove("open"); }
+$("btnClose").addEventListener("click", closeSidebar);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSidebar(); });
+
+/* Traduccion de resumenes (texto dinamico EN/FR): MyMemory gratis sin key
+   y sin dependencia de Google. Solo si el idioma origen != idioma UI. */
+function summaryLang(rec) { return rec.shape && rec.shape.toLowerCase().startsWith("geipan") ? "fr" : "en"; }
+function targetLang() { return LANG === "pt" ? "pt-BR" : LANG; }
+function updateTranslateBtn(rec) {
+  const btn = $("btnTranslate");
+  if (!btn || !rec) return;
+  const show = !!rec.sum && summaryLang(rec).split("-")[0] !== targetLang().split("-")[0];
+  btn.style.display = show ? "" : "none";
+  btn.textContent = t("translateBtn");
+  btn.disabled = false;
+}
+async function translateCurrentSummary() {
+  const rec = state.currentRec;
+  if (!rec || !rec.sum) return;
+  const btn = $("btnTranslate");
+  if (rec.translated) { $("dSummary").textContent = rec.translated; return; }
+  btn.disabled = true;
+  btn.textContent = t("translating");
+  try {
+    const url = "https://api.mymemory.translated.net/get?q=" +
+      encodeURIComponent(rec.sum.slice(0, 480)) +
+      "&langpair=" + summaryLang(rec) + "|" + targetLang();
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const j = await res.json();
+    let txt = String(j?.responseData?.translatedText || "").trim();
+    if (!txt || /INVALID|MYMEMORY WARNING|QUERY LENGTH LIMIT|NO QUERY SPECIFIED/i.test(txt))
+      throw new Error("sin traduccion");
+    const ta = document.createElement("textarea");
+    ta.innerHTML = txt;
+    rec.translated = ta.value;
+    if (state.currentRec === rec) $("dSummary").textContent = rec.translated;
+    btn.style.display = "none";
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = t("translateFail");
+  }
+}
+$("btnTranslate").addEventListener("click", translateCurrentSummary);
+
+function thin(arr, max) {
+  if (arr.length <= max) return arr;
+  const stride = Math.ceil(arr.length / max);
+  return arr.filter((_, i) => i % stride === 0);
+}
+function recordsOfCountries(codes) {
+  const out = [];
+  for (const c of codes) {
+    const r = state.countryCache.get(c);
+    if (!r) continue;
+    for (const rec of r) out.push(rec); // spread de 137k (USA) revienta la pila de argumentos
+  }
+  return out;
+}
+function recordVisible(rec) {
+  if (state.geipanOnly) return rec.shape.toLowerCase().startsWith("geipan");
+  if (state.shapeFilter) return rec.shape === state.shapeFilter;
+  return true;
+}
+function clusterRecords(recs, cellDeg) {
+  const cells = new Map();
+  for (const r of recs) {
+    const k = Math.floor(r.lat / cellDeg) + "," + Math.floor(r.lng / cellDeg);
+    let c = cells.get(k);
+    if (!c) { c = { members: [], lat: 0, lng: 0 }; cells.set(k, c); }
+    c.members.push(r); c.lat += r.lat; c.lng += r.lng;
+  }
+  const singles = [], clusters = [];
+  for (const c of cells.values()) {
+    if (c.members.length >= 10) {
+      clusters.push({ rep: c.members[0], count: c.members.length,
+        lat: c.lat / c.members.length, lng: c.lng / c.members.length });
+    } else singles.push(...c.members);
+  }
+  return { singles, clusters };
+}
+function clusterize(recs, baseCellDeg) {
+  // Agranda la celda hasta que singles+burbujas entren en MAX_PINS.
+  let cell = baseCellDeg, out = clusterRecords(recs, cell);
+  for (let i = 0; i < 4 && out.singles.length + out.clusters.length > MAX_PINS; i++) {
+    cell *= 1.6;
+    out = clusterRecords(recs, cell);
+  }
+  return out;
+}
+
+/* ---------- globo 3D ---------- */
+let world = null;
+let updateTimer = null;
+function globeCapBox(pov) {
+  const d = 1 + Math.max(pov.altitude, 0.05);
+  const horizonDeg = Math.acos(Math.min(1, 1 / d)) * 180 / Math.PI;
+  const capDeg = Math.min(horizonDeg * 0.42 + 1, 40); // util en pantalla (el resto es limbo)
+  return {
+    s: Math.max(-90, pov.lat - capDeg), n: Math.min(90, pov.lat + capDeg),
+    w: pov.lng - capDeg, e: pov.lng + capDeg, // puede cruzar ±180: wrapLng lo maneja
+    capCos: Math.cos(capDeg * Math.PI / 180), center: latLngToVec(pov.lat, pov.lng),
+  };
+}
+async function refreshGlobe() {
+  if (!world || state.view !== "globe") return;
+  let pov;
+  try { pov = world.pointOfView(); } catch { return; }
+  const { altitude, lat, lng } = pov;
+  if (!isFinite(altitude) || !isFinite(lat) || !isFinite(lng)) return;
+  if (altitude < 0.12 || altitude > 10) return; // pov transitorio/invalido: ignorar
+  let want = state.mode;
+  if (state.modePref === "heat") want = "heat";
+  else if (state.modePref === "pins") want = "pins";
+  else if (state.mode === "heat" && altitude <= PINS_ENTER_ALT) want = "pins";
+  else if (state.mode === "pins" && altitude >= HEAT_ENTER_ALT) want = "heat";
+
+  if (want === "heat") {
+    if (state.mode !== "heat") {
+      state.mode = "heat";
+      world.pointsData([]);
+      world.hexBinPointsData(state.heat);
+    }
+    setStatus(t("statusHeatGlobe"),
+      "g-heat|" + state.heat.length);
+    return;
+  }
+  // pins: streamear paises del area visible
+  const box = globeCapBox(pov);
+  const capDeg = Math.acos(Math.min(1, box.capCos)) * 180 / Math.PI;
+  const codes = countriesInBox(box.s, box.n, box.w, box.e, { lat: pov.lat, lng: pov.lng, capDeg });
+  const missing = codes.filter(c => !state.countryCache.has(c));
+  if (missing.length)
+    setStatus(t("statusStreaming", {
+      names: missing.slice(0, 4).map(esc).join(", "),
+      more: missing.length > 4 ? t("statusStreamingMore") : "",
+      n: missing.length }));
+  const results = await Promise.allSettled(missing.map(fetchCountry));
+  const failed = results.filter(r => r.status === "rejected").length;
+  for (const c of missing) if (!state.countryCache.has(c)) state.countryCache.set(c, []);
+  const all = recordsOfCountries(codes);
+  const inCap = all.filter(r =>
+    r.x * box.center[0] + r.y * box.center[1] + r.z * box.center[2] >= box.capCos && recordVisible(r));
+  let pins = inCap, clusterLabels = [];
+  if (inCap.length > MAX_PINS) {
+    // zonas densas: burbujas con conteo en vez de muestreo seco
+    const capDegNow = Math.acos(Math.min(1, box.capCos)) * 180 / Math.PI;
+    const cl = clusterize(inCap, Math.max(0.8, Math.min(6, capDegNow / 9)));
+    pins = cl.singles.concat(cl.clusters.map(c => c.rep));
+    clusterLabels = cl.clusters.map(c => ({ lat: c.lat, lng: c.lng, count: c.count, rep: c.rep }));
+  }
+  const sig = codes.join(",") + "|" + inCap.length + "|" + Math.round(pov.lat) + "," +
+    Math.round(pov.lng) + "|" + Math.round(pov.altitude * 20) + "|" +
+    state.shapeFilter + "|" + (state.geipanOnly ? 1 : 0);
+  if (state.mode !== "pins") { world.hexBinPointsData([]); state.mode = "pins"; }
+  if (state._pinsSig === sig) return; // misma vista: no reiniciar transicion de pines
+  state._pinsSig = sig;
+  world.pointRadius(Math.max(0.07, Math.min(0.3, 0.16 * (0.4 + altitude))));
+  world.labelSize(d => Math.min(2.2, (0.55 + altitude * 0.55) * (0.7 + Math.sqrt(d.count) * 0.06)));
+  world.labelDotRadius(d => Math.min(1.1, 0.25 + Math.sqrt(d.count) * 0.035));
+  world.pointsData(pins);
+  world.labelsData(clusterLabels);
+  setStatus((inCap.length > MAX_PINS
+    ? t("pinsThinned", { a: fmtNum(pins.length), b: fmtNum(inCap.length) })
+    : t("pinsCount", { a: fmtNum(pins.length) })) +
+    t("clickPin") + (failed ? t("errCountries", { n: failed }) : ""),
+    "g-pins|" + pins.length + "|" + inCap.length + "|" + codes.join(","));
+}
+function scheduleGlobe() {
+  updateHash();
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(() => { refreshGlobe(); }, 220);
+}
+const VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+function viridisRGB(t) {
+  const x = Math.max(0, Math.min(0.999, t)) * (VIRIDIS.length - 1);
+  const i = Math.floor(x), f = x - i;
+  const a = VIRIDIS[i], b = VIRIDIS[i + 1];
+  return [0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * f));
+}
+function heatColor(sumWeight) {
+  // normalizado por el maximo del segmento actual (el slider cambia la escala)
+  const t = Math.log10(1 + (sumWeight || 0)) / Math.log10(1 + Math.max(1, state.heatMaxW));
+  if (state.palette === "cb") { // paleta daltónico-segura (viridis)
+    const c = viridisRGB(t);
+    return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (0.55 + t * 0.4).toFixed(2) + ")";
+  }
+  if (t < 0.30) return "rgba(255,220,130,0.38)";
+  if (t < 0.50) return "rgba(255,190,80,0.58)";
+  if (t < 0.68) return "rgba(255,140,50,0.74)";
+  if (t < 0.85) return "rgba(255,80,40,0.87)";
+  return "rgba(255,45,45,0.96)";
+}
+/* Hover de paises propio: el de la libreria pega poligonos del lado lejano
+   (material DoubleSide) y deja el tip pegado (ej. Bermuda sobre el Atlantico). */
+let hoverQueued = false, pointerDown = false;
+const lastPointer = { x: 0, y: 0 };
+function hideCountryTip() { const t = $("countryTip"); if (t) t.style.display = "none"; }
+function pointInRing(lng, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function countryAt(lat, lng) {
+  for (const [code, b] of state.countryBBox) {
+    if (lat < b.s || lat > b.n || lng < b.w || lng > b.e) continue;
+    const f = state.countryFeatureById.get(code);
+    if (!f || !f.geometry) continue;
+    const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const poly of polys) {
+      let inside = false;
+      for (const ring of poly) if (pointInRing(lng, lat, ring)) inside = !inside;
+      if (inside) return b.name;
+    }
+  }
+  return null;
+}
+function updateCountryTip() {
+  const tip = $("countryTip");
+  if (state.view !== "globe" || pointerDown || !world) { tip.style.display = "none"; return; }
+  let c = null;
+  try { c = world.toGlobeCoords(lastPointer.x, lastPointer.y); } catch (e) { /* fuera del globo */ }
+  const name = c ? countryAt(c.lat, wrapLng(c.lng)) : null;
+  if (!name) { tip.style.display = "none"; return; }
+  tip.innerHTML = "<b>" + esc(name) + "</b>";
+  const flipX = lastPointer.x > innerWidth - 190, flipY = lastPointer.y > innerHeight - 90;
+  tip.style.left = (flipX ? lastPointer.x - 175 : lastPointer.x + 14) + "px";
+  tip.style.top = (flipY ? lastPointer.y - 52 : lastPointer.y + 14) + "px";
+  tip.style.display = "block";
+}
+function setupCountryHover() {
+  const el = $("globe");
+  el.addEventListener("pointermove", e => {
+    lastPointer.x = e.clientX; lastPointer.y = e.clientY;
+    if (pointerDown || hoverQueued) return;
+    hoverQueued = true;
+    requestAnimationFrame(() => { hoverQueued = false; updateCountryTip(); });
+  });
+  el.addEventListener("pointerdown", () => { pointerDown = true; hideCountryTip(); });
+  addEventListener("pointerup", () => { pointerDown = false; });
+  el.addEventListener("pointerleave", hideCountryTip);
+}
+function initGlobe() {
+  world = new Globe($("globe"), { animateIn: false }) // sin intro: la escala inicial rompe pointOfView()
+    .width(innerWidth).height(innerHeight)
+    // Sin textura de imagen: esfera oscura + solo contornos de paises (mas rapido/liviano).
+    .backgroundColor("#04070d")
+    .showAtmosphere(true)
+    .atmosphereColor("rgba(110,170,255,0.55)")
+    .polygonsData([])
+    .polygonCapColor(() => "rgba(120,175,255,0.10)")
+    .polygonSideColor(() => "rgba(175,220,255,0.9)")
+    .polygonAltitude(0.008) // 0,8u sobre la esfera: separacion anti z-fighting/flicker
+    .polygonsTransitionDuration(600)
+    .hexBinPointsData([])
+    .hexBinPointLat(d => d.lat)
+    .hexBinPointLng(d => d.lng)
+    .hexBinPointWeight(d => d.w)
+    .hexBinResolution(3)
+    .hexBinMerge(true)
+    .hexAltitude(() => 0.02)
+    .hexTopColor(d => heatColor(d.sumWeight))
+    .hexSideColor(d => heatColor(d.sumWeight))
+    .pointsData([])
+    .pointLat(d => d.lat)
+    .pointLng(d => d.lng)
+    .pointAltitude(0.011) // cilindros radiales: 1,1u > poligonos (0,8u), sobre la capa de paises
+    .pointRadius(0.14)
+    .pointColor(() => "rgba(255,176,66,0.95)")
+    .pointLabel(d =>
+      "<div class='tip'><b>" + esc(fmtDateTime(d.dt)) + "</b> · " +
+      esc(d.shape || t("unknown")) + "<br>" +
+      esc(fmtCoord(d.lat, d.lng)) + (d.country ? " (" + esc(d.country) + ")" : "") +
+      "<br>" + esc(t("clickForCase")) + "</div>")
+    .onPointClick(d => openSidebar(d))
+    .pointsTransitionDuration(250)
+    .labelsData([])
+    .labelLat(d => d.lat)
+    .labelLng(d => d.lng)
+    .labelText(d => String(d.count))
+    .labelSize(() => 1) // se ajusta por zoom en refreshGlobe (labelSize va en grados de superficie)
+    .labelDotRadius(() => 0.5)
+    .labelColor(() => "#ffffff")
+    .labelResolution(2)
+    .onLabelClick(d => openSidebar(d.rep));
+  const controls = world.controls();
+  // three-globe: radio del globo = 100 unidades (no 1). min/maxDistance van en esas unidades.
+  controls.minDistance = 115;
+  controls.maxDistance = 900;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.55;
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.addEventListener("change", scheduleGlobe);
+  controls.addEventListener("start", () => {
+    stopTour();
+    if (controls.autoRotate) { controls.autoRotate = false; $("btnRotate").classList.remove("on"); }
+  });
+  // anti-flicker extra: sesgar la profundidad de la esfera detras de los poligonos
+  world.scene().traverse(o => {
+    if (o.isMesh && o.geometry.type === "SphereGeometry" && o.material &&
+        o.material.type === "MeshPhongMaterial") {
+      o.material.polygonOffset = true;
+      o.material.polygonOffsetFactor = 2;
+      o.material.polygonOffsetUnits = 2;
+    }
+  });
+  setupCountryHover();
+  world.pointOfView(HOME, 0);
+  addEventListener("resize", () => { if (state.view === "globe") world.width(innerWidth).height(innerHeight); });
+}
+
+/* ---------- vista Mercator (Leaflet) ---------- */
+let leafletMap = null, heatLayer = null, pinLayer = null, mercTimer = null, mercOutlines = null;
+function addMercatorOutlines() {
+  // Solo contornos de paises (GeoJSON en canvas): sin tiles de imagen, mas rapido.
+  if (mercOutlines || !leafletMap || !state.countryFeatures.length) return;
+  mercOutlines = L.geoJSON(state.countryFeatures, {
+    renderer: L.canvas({ padding: 0.5 }),
+    style: { color: "#8fc3ff", weight: 1.1, opacity: 0.95, fillColor: "#2b5aa8", fillOpacity: 0.07 },
+    onEachFeature(feature, layer) {
+      const name = (feature.properties || {}).name;
+      if (name) layer.bindTooltip(name, { sticky: true });
+    },
+  }).addTo(leafletMap);
+}
+/* Heat propio en canvas (sin plugin leaflet-heat: no dibujaba en esta combo).
+   Dibuja un gradiente radial por celda del heat global, filtrado por bounds. */
+function makeHeatLayer() {
+  // OJO: instanciar con new (Layer.extend(...)() sin new rompe en Leaflet 1.9).
+  return new (L.Layer.extend({
+    onAdd(map) {
+      this._map = map;
+      this._canvas = L.DomUtil.create("canvas", "heat-canvas");
+      this._canvas.style.pointerEvents = "none";
+      // En el container (no en un pane): latLngToContainerPoint calza 1:1 con el canvas.
+      this._canvas.style.position = "absolute";
+      this._canvas.style.left = "0"; this._canvas.style.top = "0";
+      this._canvas.style.zIndex = "450";
+      map.getContainer().appendChild(this._canvas);
+      map.on("moveend zoomend resize", this._draw, this);
+      this._size();
+    },
+    onRemove(map) {
+      map.off("moveend zoomend resize", this._draw, this);
+      if (this._canvas) L.DomUtil.remove(this._canvas);
+      this._map = null;
+    },
+    _size() {
+      const s = this._map.getSize();
+      this._canvas.width = s.x; this._canvas.height = s.y;
+      this._canvas.style.width = s.x + "px"; this._canvas.style.height = s.y + "px";
+      this._draw();
+    },
+    _draw() {
+      if (!this._map || !this._canvas) return;
+      const size = this._map.getSize();
+      if (this._canvas.width !== size.x || this._canvas.height !== size.y) { this._size(); return; }
+      const ctx = this._canvas.getContext("2d");
+      ctx.clearRect(0, 0, size.x, size.y);
+      const b = this._map.getBounds();
+      ctx.globalCompositeOperation = "lighter";
+      for (const c of state.heat) {
+        if (c.lat < b.getSouth() || c.lat > b.getNorth() ||
+            c.lng < b.getWest() || c.lng > b.getEast()) continue;
+        const p = this._map.latLngToContainerPoint([c.lat, c.lng]);
+        const t = Math.sqrt(c.w / state.heatMaxW);
+        const r = 14 + t * 26;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        const rgb = state.palette === "cb" ? viridisRGB(t) : [255, Math.round(140 * (1 - t)), 30];
+        g.addColorStop(0, "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," +
+          (0.16 + t * 0.40).toFixed(2) + ")");
+        g.addColorStop(0.55, "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," +
+          (0.06 + t * 0.20).toFixed(2) + ")");
+        g.addColorStop(1, "rgba(255,60,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();
+      }
+    },
+  }))();
+}
+function initMercator() {
+  if (typeof L === "undefined") return;
+  if (leafletMap) { // init parcial previo: completar capas faltantes
+    if (!heatLayer) heatLayer = makeHeatLayer();
+    if (!pinLayer) pinLayer = L.layerGroup();
+    addMercatorOutlines();
+    return;
+  }
+  leafletMap = L.map("map", { worldCopyJump: true, minZoom: 2, maxZoom: 12 })
+    .setView([MERC_HOME.lat, MERC_HOME.lng], MERC_HOME.zoom);
+  addMercatorOutlines(); // solo contornos GeoJSON, sin tiles de imagen
+  heatLayer = makeHeatLayer();
+  pinLayer = L.layerGroup();
+  leafletMap.on("dragstart", () => stopTour());
+  leafletMap.on("moveend zoomend", () => {
+    clearTimeout(mercTimer);
+    mercTimer = setTimeout(refreshMercator, 250);
+  });
+}
+async function refreshMercator() {
+  if (!leafletMap || state.view !== "mercator") return;
+  updateHash();
+  const zoom = leafletMap.getZoom();
+  const b = leafletMap.getBounds();
+  const s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+  let want = state.modePref === "heat" ? "heat" : state.modePref === "pins" ? "pins" : (zoom >= 4 ? "pins" : "heat");
+  state.mode = want;
+  if (want === "heat") {
+    const pts = state.heat.filter(c => c.lat >= s && c.lat <= n && lngIn(c.lng, w, e)).length;
+    if (heatLayer) {
+      if (!leafletMap.hasLayer(heatLayer)) heatLayer.addTo(leafletMap);
+      heatLayer._draw();
+    }
+    if (leafletMap.hasLayer(pinLayer)) leafletMap.removeLayer(pinLayer);
+    state.mercCount = 0;
+    setStatus(t("statusHeatMerc"),
+      "m-heat|" + pts + "|" + zoom);
+    return;
+  }
+  const codes = countriesInBox(s, n, w, e);
+  const missing = codes.filter(c => !state.countryCache.has(c));
+  if (missing.length)
+    setStatus(t("statusStreaming", {
+      names: missing.slice(0, 4).map(esc).join(", "),
+      more: missing.length > 4 ? t("statusStreamingMore") : "",
+      n: missing.length }));
+  const results = await Promise.allSettled(missing.map(fetchCountry));
+  const failed = results.filter(r => r.status === "rejected").length;
+  for (const c of missing) if (!state.countryCache.has(c)) state.countryCache.set(c, []);
+  const all = recordsOfCountries(codes).filter(r =>
+    r.lat >= s && r.lat <= n && lngIn(r.lng, w, e) && recordVisible(r));
+  let pins = all, clusters = [];
+  if (all.length > MAX_PINS) {
+    const cl = clusterize(all, Math.max(0.3, Math.min(5, (n - s) / 12 || 1)));
+    pins = cl.singles; clusters = cl.clusters;
+  }
+  const rendered = pins.length + clusters.length;
+  pinLayer.clearLayers();
+  for (const r of pins) {
+    const marker = L.circleMarker([r.lat, r.lng], {
+      radius: 5, color: "#ffb042", weight: 1.5, fillColor: "#ffb042", fillOpacity: 0.9,
+    });
+    marker.on("click", () => openSidebar(r));
+    marker.bindTooltip(
+      "<b>" + esc(fmtDateTime(r.dt)) + "</b> · " + esc(r.shape || t("unknown")) +
+      "<br>" + esc(fmtCoord(r.lat, r.lng)) + (r.country ? " (" + esc(r.country) + ")" : ""), { sticky: true });
+    pinLayer.addLayer(marker);
+  }
+  for (const c of clusters) {
+    const marker = L.circleMarker([c.lat, c.lng], {
+      radius: 7 + Math.sqrt(c.count) * 1.7, color: "#ffb042", weight: 2,
+      fillColor: "#ff9a2e", fillOpacity: 0.95,
+    });
+    marker.on("click", () => openSidebar(c.rep));
+    marker.bindTooltip("<b>" + fmtNum(c.count) + "</b>", { sticky: true });
+    pinLayer.addLayer(marker);
+  }
+  if (!leafletMap.hasLayer(pinLayer)) pinLayer.addTo(leafletMap);
+  if (heatLayer && leafletMap.hasLayer(heatLayer)) leafletMap.removeLayer(heatLayer);
+  state.mercCount = rendered;
+  setStatus((all.length > MAX_PINS
+    ? t("pinsThinned", { a: fmtNum(rendered), b: fmtNum(all.length) })
+    : t("pinsCount", { a: fmtNum(rendered) })) +
+    t("clickPinMerc") + (failed ? t("errCountries", { n: failed }) : ""),
+    "m-pins|" + pins.length + "|" + all.length + "|" + codes.join(","));
+}
+
+/* ---------- switch de vista + controles ---------- */
+function switchView(to) {
+  state.view = to;
+  const merc = to === "mercator";
+  $("map").classList.toggle("on", merc);
+  $("globe").style.display = merc ? "none" : "";
+  $("btnView").textContent = merc ? t("btnGlobe") : t("btnMercator");
+  $("btnView").classList.toggle("on", merc);
+  $("btnRotate").style.display = merc ? "none" : "";
+  state.lastStatusKey = "";
+  if (merc) {
+    hideCountryTip();
+    if (world && world.pauseAnimation) world.pauseAnimation();
+    initMercator();
+    setTimeout(() => { if (leafletMap) { leafletMap.invalidateSize(); refreshMercator(); } }, 60);
+  } else {
+    if (world) {
+      if (world.resumeAnimation) world.resumeAnimation();
+      world.width(innerWidth).height(innerHeight);
+    }
+    scheduleGlobe();
+  }
+}
+$("btnView").addEventListener("click", () =>
+  switchView(state.view === "globe" ? "mercator" : "globe"));
+$("btnRotate").addEventListener("click", () => {
+  const c = world.controls();
+  c.autoRotate = !c.autoRotate;
+  $("btnRotate").classList.toggle("on", c.autoRotate);
+});
+$("btnMode").addEventListener("click", () => {
+  const order = ["auto", "heat", "pins"];
+  state.modePref = order[(order.indexOf(state.modePref) + 1) % 3];
+  $("btnMode").textContent = "🔥 " + t("modeLabel") + ": " + t("mode_" + state.modePref);
+  $("btnMode").classList.toggle("on", state.modePref !== "auto");
+  state.lastStatusKey = "";
+  if (state.view === "mercator") refreshMercator(); else refreshGlobe();
+});
+$("btnHome").addEventListener("click", () => {
+  closeSidebar();
+  if (state.view === "mercator" && leafletMap)
+    leafletMap.setView([MERC_HOME.lat, MERC_HOME.lng], MERC_HOME.zoom);
+  else if (world) world.pointOfView(HOME, 1200);
+});
+
+/* ---------- slider de segmento de años (solo afecta el heatmap) ---------- */
+const yrFromEl = $("yrFrom"), yrToEl = $("yrTo");
+let yrTimer = null;
+function applyYearRange() {
+  stopPlay();
+  let a = +yrFromEl.value, b = +yrToEl.value;
+  if (a > b) { const t = a; a = b; b = t; yrFromEl.value = a; yrToEl.value = b; }
+  state.yearFrom = a; state.yearTo = b;
+  $("yrFromLbl").textContent = a;
+  $("yrToLbl").textContent = b;
+  rebuildHeat();
+  if (state.view === "globe" && state.mode === "heat" && world) world.hexBinPointsData(state.heat);
+  if (state.view === "mercator" && state.mode === "heat" && heatLayer) heatLayer._draw();
+  updateHash();
+}
+[yrFromEl, yrToEl].forEach(el => el.addEventListener("input", () => {
+  clearTimeout(yrTimer);
+  yrTimer = setTimeout(applyYearRange, 120);
+}));
+
+/* ---------- buscador por ubicacion: pais / estado / ciudad ----------
+   Paises: match local instantaneo sobre el GeoJSON (sin red).
+   Resto: Nominatim filtrado a nivel grueso (pais, estado/provincia,
+   ciudad/pueblo; boundary administrativo) — nada de borough/suburbio. */
+const COUNTRY_ALIASES = {
+  "estados unidos": "USA", "estados unidos de america": "USA", "usa": "USA", "eeuu": "USA",
+  "reino unido": "GBR", "inglaterra": "GBR", "gran bretana": "GBR",
+  "brasil": "BRA", "japon": "JPN", "corea del sur": "KOR", "paises bajos": "NLD",
+  "holanda": "NLD", "suiza": "CHE", "rusia": "RUS", "alemania": "DEU", "francia": "FRA",
+  "italia": "ITA", "espana": "ESP", "canada": "CAN", "australia": "AUS",
+  "nueva zelanda": "NZL", "sudafrica": "ZAF", "mexico": "MEX", "india": "IND",
+};
+function normText(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+let searchTimer = null, searchAbort = null;
+function countryResult(code) {
+  const b = state.countryBBox.get(code);
+  if (!b) return null;
+  return { label: b.name, sub: t("typeCountry") + " · " + code,
+    lat: (b.s + b.n) / 2, lng: (b.w + b.e) / 2, s: b.s, n: b.n, w: b.w, e: b.e };
+}
+function localCountryMatches(q) {
+  const nq = normText(q);
+  const out = [];
+  if (COUNTRY_ALIASES[nq]) {
+    const r = countryResult(COUNTRY_ALIASES[nq]);
+    if (r) out.push(r);
+  }
+  for (const [code, b] of state.countryBBox) {
+    if (normText(b.name).includes(nq)) out.push(countryResult(code));
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+async function nominatimSearch(q) {
+  if (searchAbort) searchAbort.abort();
+  const ctl = new AbortController();
+  searchAbort = ctl;
+  const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=" +
+    LANG + "&q=" + encodeURIComponent(q);
+  const res = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("Nominatim HTTP " + res.status);
+  const items = await res.json();
+  const stateTypes = new Set(["state", "region", "province"]);
+  const cityTypes = new Set(["city", "town", "village", "municipality", "county"]);
+  // jsonv2 actual: category (antes class) + addresstype. Nivel grueso:
+  // pais / estado-provincia-condado / ciudad-pueblo. Nada de borough/suburbio.
+  return items.filter(it => {
+    const cat = it.category || it.class || "";
+    const at = it.addresstype || "";
+    return at === "country" || at === "state" || at === "region" || at === "province" ||
+      at === "county" || at === "city" || at === "town" || at === "village" || at === "municipality" ||
+      (cat === "boundary" && it.type === "administrative") ||
+      (cat === "place" && (it.type === "country" || stateTypes.has(it.type) || cityTypes.has(it.type)));
+  }).map(it => {
+    const bb = it.boundingbox ? it.boundingbox.map(Number) : null; // [s,n,w,e]
+    const at = it.addresstype || "";
+    const kind = at === "country" || it.type === "country" ? "Country"
+      : (at === "state" || at === "region" || at === "province" || at === "county" ||
+         stateTypes.has(it.type) || (it.category || it.class) === "boundary") ? "State" : "City";
+    const parts = String(it.display_name || "").split(",").map(x => x.trim());
+    return {
+      label: parts.slice(0, 2).join(", "),
+      sub: t("type" + kind) + " · " + (parts[parts.length - 1] || ""),
+      lat: +it.lat, lng: +it.lon,
+      s: bb ? bb[0] : null, n: bb ? bb[1] : null, w: bb ? bb[2] : null, e: bb ? bb[3] : null,
+    };
+  }).filter(r => isFinite(r.lat) && isFinite(r.lng));
+}
+function renderSearchResults(list, query) {
+  const box = $("searchRes");
+  if (!list.length) {
+    box.innerHTML = '<div class="sr-empty">' + esc(t("searchNoResults", { q: query })) + "</div>";
+    box.classList.add("open");
+    return;
+  }
+  box.innerHTML = "";
+  list.forEach((r, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sr-item" + (i === 0 ? " sel" : "");
+    b.innerHTML = esc(r.label) + "<small>" + esc(r.sub) + "</small>";
+    b.addEventListener("click", () => selectSearchResult(r));
+    box.appendChild(b);
+  });
+  box.classList.add("open");
+}
+function flyToPlace(r) {
+  closeSidebar();
+  const span = (r.s != null && r.n != null)
+    ? Math.max(r.n - r.s, Math.abs((r.e ?? r.lng) - (r.w ?? r.lng))) : 6;
+  if (state.view === "mercator" && leafletMap) {
+    if (r.s != null) leafletMap.fitBounds([[r.s, r.w], [r.n, r.e]], { padding: [30, 30] });
+    else leafletMap.setView([r.lat, r.lng], 12);
+  } else if (world) {
+    const alt = Math.max(0.28, Math.min(1.9, span / 70));
+    world.pointOfView({ lat: r.lat, lng: r.lng, altitude: alt }, 1100);
+  }
+}
+function selectSearchResult(r) {
+  $("searchRes").classList.remove("open");
+  $("searchIn").value = r.label;
+  flyToPlace(r);
+}
+async function runSearch() {
+  const q = $("searchIn").value.trim();
+  const box = $("searchRes");
+  if (q.length < 2) { box.classList.remove("open"); return; }
+  const locals = localCountryMatches(q);
+  let remote = [];
+  try { remote = await nominatimSearch(q); }
+  catch (e) { if (e.name !== "AbortError") console.warn("busqueda:", e); }
+  const seen = new Set();
+  const merged = [];
+  for (const r of [...locals, ...remote]) {
+    const k = r.label.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k); merged.push(r);
+    if (merged.length >= 6) break;
+  }
+  renderSearchResults(merged, q);
+}
+$("searchIn").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 350);
+});
+$("searchIn").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    const first = document.querySelector(".sr-item");
+    if (first) first.click();
+    else runSearch();
+  }
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search")) $("searchRes").classList.remove("open");
+});
+
+/* ---------- filtros, play, exportar, paleta, tour ---------- */
+const SHAPE_LIST = ["light","circle","triangle","other","unknown","fireball","disk","sphere",
+  "oval","orb","formation","changing","cigar","rectangle","cylinder"];
+function shapeLabel(s) { const k = "shape_" + s; const v = t(k); return v !== k ? v : s; }
+function rebuildShapeOptions() {
+  const sel = $("shapeSel");
+  if (!sel) return;
+  const cur = state.shapeFilter;
+  sel.innerHTML = "";
+  const optAll = document.createElement("option");
+  optAll.value = ""; optAll.textContent = t("allShapes");
+  sel.appendChild(optAll);
+  for (const s of SHAPE_LIST) {
+    const o = document.createElement("option");
+    o.value = s; o.textContent = shapeLabel(s);
+    sel.appendChild(o);
+  }
+  sel.value = cur;
+}
+function refreshAfterFilter() {
+  state.lastStatusKey = "";
+  state._pinsSig = null;
+  if (state.view === "mercator") refreshMercator();
+  else {
+    if (state.mode === "heat" && world) world.hexBinPointsData(state.heat);
+    scheduleGlobe();
+  }
+}
+$("shapeSel").addEventListener("change", e => {
+  state.shapeFilter = e.target.value;
+  rebuildHeat(); refreshAfterFilter(); updateHash();
+});
+$("chkGeipan").addEventListener("change", async e => {
+  state.geipanOnly = e.target.checked;
+  if (state.geipanOnly) { try { await loadGeipanRecords(); } catch (err) { console.warn("GEIPAN:", err); } }
+  rebuildHeat(); refreshAfterFilter(); updateHash();
+});
+
+/* Play temporal: avanza el año "hasta" desde el "desde" elegido, en loop. */
+let playTimer = null, playYear = null;
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  const b = $("btnPlay");
+  if (b) { b.textContent = "▶"; b.title = t("play"); }
+}
+function playStep() {
+  playYear++;
+  if (playYear > 2026) playYear = state.yearFrom;
+  yrToEl.value = playYear;
+  state.yearTo = playYear;
+  $("yrToLbl").textContent = playYear;
+  rebuildHeat();
+  if (state.view === "globe" && state.mode === "heat" && world) world.hexBinPointsData(state.heat);
+  if (state.view === "mercator" && state.mode === "heat" && heatLayer) heatLayer._draw();
+  updateHash();
+}
+function startPlay() {
+  playYear = state.yearFrom;
+  $("btnPlay").textContent = "⏸";
+  $("btnPlay").title = t("pause");
+  playStep();
+  playTimer = setInterval(playStep, 650);
+}
+$("btnPlay").addEventListener("click", () => { playTimer ? stopPlay() : startPlay(); });
+
+/* Exportar casos cargados de la zona visible (CSV/JSON). */
+function collectVisibleRecords() {
+  const all = [];
+  for (const recs of state.countryCache.values()) for (const r of recs) all.push(r);
+  let filtered;
+  if (state.view === "mercator" && leafletMap) {
+    const b = leafletMap.getBounds();
+    filtered = all.filter(r => r.lat >= b.getSouth() && r.lat <= b.getNorth() &&
+      lngIn(r.lng, b.getWest(), b.getEast()) && recordVisible(r));
+  } else if (world) {
+    const box = globeCapBox(world.pointOfView());
+    filtered = all.filter(r =>
+      r.x * box.center[0] + r.y * box.center[1] + r.z * box.center[2] >= box.capCos && recordVisible(r));
+  } else filtered = all.filter(recordVisible);
+  return filtered;
+}
+function exportData(format) {
+  const recs = collectVisibleRecords();
+  if (format === "json") {
+    const data = recs.map(r => ({ datetime: r.dt, lat: r.lat, lng: r.lng, shape: r.shape,
+      durationSec: r.dur, country: r.country, summary: r.sum, sourceUrl: r.url }));
+    return { count: recs.length, ext: "json",
+      blob: new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }) };
+  }
+  const escCsv = v => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+  };
+  const lines = ["datetime,lat,lng,shape,durationSec,country,summary,sourceUrl",
+    ...recs.map(r => [r.dt, r.lat, r.lng, r.shape, r.dur ?? "", r.country, r.sum, r.url].map(escCsv).join(","))];
+  return { count: recs.length, ext: "csv", blob: new Blob([lines.join("\n")], { type: "text/csv" }) };
+}
+function downloadExport(format) {
+  const { blob, ext, count } = exportData(format);
+  if (!count) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ufo-" + state.view + "-" + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$("btnCsv").addEventListener("click", () => downloadExport("csv"));
+$("btnJson").addEventListener("click", () => downloadExport("json"));
+
+/* Paleta del heatmap: estándar (amarillo→rojo) o daltónico-segura (viridis). */
+function applyPalette() {
+  const cb = state.palette === "cb";
+  const grad = $("lgGrad");
+  if (grad) grad.style.background = cb
+    ? "linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"
+    : "linear-gradient(90deg,rgba(255,220,130,.9),rgba(255,190,80,.95),rgba(255,140,50,1),rgba(255,45,45,1))";
+  const btn = $("btnPalette");
+  if (btn) btn.textContent = t("palette") + ": " + t(cb ? "paletteCb" : "paletteStd");
+  try { localStorage.setItem("ufo-palette", cb ? "cb" : "std"); } catch (e) {}
+}
+$("btnPalette").addEventListener("click", () => {
+  state.palette = state.palette === "cb" ? "std" : "cb";
+  applyPalette();
+  if (state.view === "globe" && state.mode === "heat" && world) world.hexBinPointsData(state.heat);
+  if (state.view === "mercator" && state.mode === "heat" && heatLayer) heatLayer._draw();
+  if (state.mode === "pins") refreshAfterFilter();
+  updateHash();
+});
+
+/* Tour guiado por casos famosos: vuela y abre el caso cercano mas cargado. */
+const TOUR_STOPS = [
+  { lat: 52.09, lng: 1.44, alt: 0.4, label: "Rendlesham Forest · 1980" },
+  { lat: 50.7, lng: 4.6, alt: 0.45, label: "Ola belga · 1989-90" },
+  { lat: 33.39, lng: -104.52, alt: 0.45, label: "Roswell · 1947" },
+  { lat: 33.45, lng: -112.07, alt: 0.4, label: "Phoenix Lights · 1997" },
+  { lat: 28, lng: -119, alt: 0.8, label: "USS Nimitz · 2004" },
+  { lat: 39.49, lng: -0.56, alt: 0.4, label: "Manises · 1979" },
+  { lat: -37.9, lng: 145.1, alt: 0.45, label: "Westall · 1966" },
+  { lat: 35.72, lng: 51.42, alt: 0.5, label: "Teherán · 1976" },
+];
+let tourTimer = null, tourIdx = 0;
+async function tourStep() {
+  const stop = TOUR_STOPS[tourIdx % TOUR_STOPS.length];
+  tourIdx++;
+  if (state.view === "mercator" && leafletMap) leafletMap.setView([stop.lat, stop.lng], 6);
+  else if (world) world.pointOfView({ lat: stop.lat, lng: stop.lng, altitude: stop.alt }, 1400);
+  setStatus("🎬 Tour: <b>" + esc(stop.label) + "</b> (" + tourIdx + "/" + TOUR_STOPS.length + ")",
+    "tour|" + tourIdx);
+  try {
+    const codes = countriesInBox(stop.lat - 2, stop.lat + 2, stop.lng - 2, stop.lng + 2);
+    const code = codes.find(c => {
+      const b = state.countryBBox.get(c);
+      return b && stop.lat >= b.s && stop.lat <= b.n && stop.lng >= b.w && stop.lng <= b.e;
+    }) || codes[0];
+    if (code) await fetchCountry(code);
+    const recs = (state.countryCache.get(code) || []).filter(r => recordVisible(r));
+    let best = null, bd = 1e9;
+    for (const r of recs) {
+      const d = angularDist(stop.lat, stop.lng, r.lat, r.lng);
+      if (d < bd) { bd = d; best = r; }
+    }
+    if (best && bd < 2.5) { await enrichSummary(best); openSidebar(best); }
+  } catch (e) { /* seguir al proximo destino */ }
+}
+function startTour() {
+  if (tourTimer) return;
+  tourIdx = 0;
+  $("btnTour").textContent = t("tourStop");
+  $("btnTour").classList.add("on");
+  tourStep();
+  tourTimer = setInterval(tourStep, 7000);
+}
+function stopTour() {
+  if (tourTimer) { clearInterval(tourTimer); tourTimer = null; }
+  const b = $("btnTour");
+  if (b) { b.textContent = t("tour"); b.classList.remove("on"); }
+}
+$("btnTour").addEventListener("click", () => { tourTimer ? stopTour() : startTour(); });
+
+/* ---------- panel colapsable + estado en el hash (link compartible) ---------- */
+const hdrEl = $("hdr"), btnCollapseEl = $("btnCollapse");
+function setHdrCollapsed(c) {
+  hdrEl.classList.toggle("collapsed", c);
+  btnCollapseEl.textContent = c ? "▸" : "▾";
+  btnCollapseEl.title = t(c ? "expand" : "collapse");
+  try { localStorage.setItem("ufo-hdr", c ? "1" : "0"); } catch (e) {}
+}
+btnCollapseEl.addEventListener("click", () =>
+  setHdrCollapsed(!hdrEl.classList.contains("collapsed")));
+try {
+  const storedHdr = localStorage.getItem("ufo-hdr");
+  if (storedHdr === "1" || (!storedHdr && innerWidth < 640)) setHdrCollapsed(true);
+} catch (e) {}
+
+let hashTimer = null;
+function updateHash() {
+  clearTimeout(hashTimer);
+  hashTimer = setTimeout(() => {
+    try {
+      const p = new URLSearchParams();
+      p.set("lang", LANG);
+      p.set("from", state.yearFrom);
+      p.set("to", state.yearTo);
+      p.set("view", state.view);
+      if (state.shapeFilter) p.set("shape", state.shapeFilter);
+      if (state.geipanOnly) p.set("geipan", "1");
+      if (state.palette === "cb") p.set("palette", "cb");
+      if (state.view === "mercator" && leafletMap) {
+        const c = leafletMap.getCenter();
+        p.set("lat", c.lat.toFixed(2));
+        p.set("lng", c.lng.toFixed(2));
+      } else if (world) {
+        const v = world.pointOfView();
+        if (isFinite(v.lat) && isFinite(v.altitude)) {
+          p.set("lat", v.lat.toFixed(2));
+          p.set("lng", v.lng.toFixed(2));
+          p.set("alt", v.altitude.toFixed(2));
+        }
+      }
+      history.replaceState(null, "", "#" + p.toString());
+    } catch (e) {}
+  }, 600);
+}
+
+/* ---------- arranque ---------- */
+(async function boot() {
+  if (typeof Globe === "undefined") {
+    fail(t("failGlobe"));
+    return;
+  }
+  try { // estado compartido por link: #lang=&from=&to=&view=&lat=&lng=&alt=
+    const hp = new URLSearchParams(location.hash.slice(1));
+    const hl = hp.get("lang");
+    if (hl && STR[hl]) { LANG = hl; try { localStorage.setItem("ufo-lang", hl); } catch (e) {} }
+    state._hashView = hp.get("view");
+    state._hashLat = parseFloat(hp.get("lat"));
+    state._hashLng = parseFloat(hp.get("lng"));
+    state._hashAlt = parseFloat(hp.get("alt"));
+    const hf = parseInt(hp.get("from"), 10), ht = parseInt(hp.get("to"), 10);
+    if (isFinite(hf) && isFinite(ht) && hf <= ht && hf >= 1905 && ht <= 2026) {
+      state.yearFrom = hf; state.yearTo = ht;
+      yrFromEl.value = hf; yrToEl.value = ht;
+      $("yrFromLbl").textContent = hf; $("yrToLbl").textContent = ht;
+    }
+    const hshape = hp.get("shape");
+    if (hshape) state.shapeFilter = hshape;
+    if (hp.get("geipan") === "1") { state.geipanOnly = true; $("chkGeipan").checked = true; }
+    if (hp.get("palette") === "cb") state.palette = "cb";
+    else { try { if (localStorage.getItem("ufo-palette") === "cb") state.palette = "cb"; } catch (e) {} }
+  } catch (e) {}
+  await ensureLangDict(LANG); // idioma del navegador sin diccionario: MT on-demand o EN
+  applyI18n();
+  applyPalette();
+  try {
+    initGlobe();
+    streamCountries(); // fronteras + bbox por pais, en paralelo (no bloquea)
+    await loadHeatSample();
+    if (state.geipanOnly) { try { await loadGeipanRecords(); } catch (e) { console.warn("GEIPAN:", e); } }
+    rebuildHeat();
+    updateChips();
+    if (world) world.hexBinPointsData(state.heat);
+    const loaderEl = $("loader");
+    loaderEl.classList.add("hide");
+    setTimeout(() => { loaderEl.style.display = "none"; }, 700);
+    state.lastStatusKey = "";
+    if (state._hashView === "mercator") switchView("mercator");
+    if (isFinite(state._hashLat) && isFinite(state._hashLng)) {
+      if (state.view === "mercator" && leafletMap) {
+        const z = isFinite(state._hashAlt) ? (state._hashAlt < 0.4 ? 7 : state._hashAlt < 1 ? 5 : 3) : 5;
+        leafletMap.setView([state._hashLat, state._hashLng], z);
+      } else if (world) {
+        world.pointOfView({ lat: state._hashLat, lng: state._hashLng,
+          altitude: isFinite(state._hashAlt) ? state._hashAlt : 1.2 }, 0);
+      }
+    }
+    scheduleGlobe();
+  } catch (e) {
+    console.error(e);
+    fail(t("failSample", { detail: esc(e.message) }));
+  }
+})();
+</script>
+</body>
+</html>
