@@ -35,7 +35,9 @@ También funciona tal cual en cualquier hosting estático (GitHub Pages, Vercel,
   ES/EN/PT y persistencia en `localStorage`. Si el navegador trae otro idioma,
   la UI se traduce on-demand vía **MyMemory** (gratis, sin key, no-Google),
   cacheada por idioma; si falla, cae a inglés. Los nombres de países del
-  GeoJSON quedan en inglés.
+  GeoJSON quedan en inglés. Selector único de idioma (un `<select>`).
+- **Móvil**: header, menú de herramientas (botón ☰) y leyenda colapsables;
+  sidebar a ancho completo; targets táctiles más grandes.
 - **Buscador de ubicación** (país/estado/ciudad, nivel grueso): países por
   match local instantáneo; estados y ciudades vía Nominatim filtrado
   (boundary administrativo / place, sin boroughs ni suburbios). Vuela el
