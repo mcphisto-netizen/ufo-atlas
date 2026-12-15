@@ -114,7 +114,7 @@
     border-radius:8px;padding:5px 7px;font:inherit;font-size:12px;flex:1;min-width:0}
   .chk{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
   .chk input{accent-color:var(--amber)}
-  .lg-cluster{min-width:21px;height:21px;padding:0 5px;border-radius:999px;background:rgba(255,176,66,.9);
+  .lg-cluster{min-width:21px;height:21px;padding:0 5px;border-radius:999px;background:rgba(255,176,66,.55);
     color:#171006;font-weight:700;font-size:10.5px;display:flex;align-items:center;justify-content:center}
   .hdr-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
   #btnCollapse{flex:none;width:26px;height:26px;padding:0;border-radius:7px;font-size:13px;line-height:1}
@@ -1069,8 +1069,8 @@ async function refreshGlobe() {
   if (state._pinsSig === sig) return; // misma vista: no reiniciar transicion de pines
   state._pinsSig = sig;
   world.pointRadius(Math.max(0.07, Math.min(0.3, 0.16 * (0.4 + altitude))));
-  world.labelSize(d => Math.min(0.9, (0.3 + altitude * 0.3) * (0.7 + Math.sqrt(d.count) * 0.05)));
-  world.labelDotRadius(d => Math.min(0.45, 0.12 + Math.sqrt(d.count) * 0.015));
+  world.labelSize(() => 0.42); // fijo, NO por cantidad de casos
+  world.labelDotRadius(() => 0.3);
   world.pointsData(pins);
   world.labelsData(clusterLabels);
   // Los labels traen un plano BoxGeometry de fondo que se ve como diamante negro: ocultar.
@@ -1200,8 +1200,9 @@ function initGlobe() {
     .labelLng(d => d.lng)
     .labelText(d => String(d.count))
     .labelSize(() => 1) // se ajusta por zoom en refreshGlobe (labelSize va en grados de superficie)
-    .labelDotRadius(() => 0.5)
-    .labelColor(() => "#ffffff")
+    .labelDotRadius(() => 0.3)
+    .labelAltitude(0.06) // sobre esfera/pins: a 0 quedan tapados por la esfera
+    .labelColor(() => "rgba(255,255,255,0.55)") // burbuja + numero semitransparentes
     .labelResolution(2)
     .onLabelClick(d => openSidebar(d.rep));
   const controls = world.controls();
@@ -1393,7 +1394,7 @@ async function refreshMercator() {
   for (const c of clusters) {
     const marker = L.circleMarker([c.lat, c.lng], {
       radius: Math.min(26, 7 + Math.sqrt(c.count) * 1.7), color: "#ffb042", weight: 2,
-      fillColor: "#ff9a2e", fillOpacity: 0.95,
+      fillColor: "#ff9a2e", fillOpacity: 0.55,
     });
     marker.on("click", () => openSidebar(c.rep));
     marker.bindTooltip("<b>" + fmtNum(c.count) + "</b>", { sticky: true });
