@@ -16,8 +16,9 @@ También funciona tal cual en cualquier hosting estático (GitHub Pages, Vercel,
 
 ## Qué hace
 
-- **Globo 3D** (globe.gl/Three.js) **sin textura de imagen**: esfera oscura con
-  solo los contornos de todos los países (hover = nombre del país). Más liviano/rápido.
+- **Globo 3D** (globe.gl/Three.js) **sin textura de imagen**: disco plano oscuro
+  con retícula (graticules) y solo los contornos de todos los países (hover =
+  nombre del país). Más liviano/rápido y sin artefactos de sombreado.
 - **Modo calor** (vista alejada): hexágonos coloreados por densidad de casos
   sobre el globo; al acercar, cambian a **pines individuales** por caso.
 - **Streaming por área visible**: al hacer zoom, se descargan de la API solo los

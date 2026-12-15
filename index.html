@@ -1056,19 +1056,27 @@ async function refreshGlobe() {
     const capDegNow = Math.acos(Math.min(1, box.capCos)) * 180 / Math.PI;
     const cl = clusterize(inCap, Math.max(0.8, Math.min(6, capDegNow / 9)));
     pins = cl.singles.concat(cl.clusters.map(c => c.rep));
-    clusterLabels = cl.clusters.map(c => ({ lat: c.lat, lng: c.lng, count: c.count, rep: c.rep }));
+    // Numeros de burbuja solo con zoom cercano: lejos se desbordan (ej. USA entera).
+    clusterLabels = altitude <= 0.6
+      ? cl.clusters.slice().sort((a, b) => b.count - a.count).slice(0, 40)
+          .map(c => ({ lat: c.lat, lng: c.lng, count: c.count, rep: c.rep }))
+      : [];
   }
   const sig = codes.join(",") + "|" + inCap.length + "|" + Math.round(pov.lat) + "," +
-    Math.round(pov.lng) + "|" + Math.round(pov.altitude * 20) + "|" +
+    Math.round(pov.lng) + "|" + Math.round(pov.altitude * 30) + "|" +
     state.shapeFilter + "|" + (state.geipanOnly ? 1 : 0);
   if (state.mode !== "pins") { world.hexBinPointsData([]); state.mode = "pins"; }
   if (state._pinsSig === sig) return; // misma vista: no reiniciar transicion de pines
   state._pinsSig = sig;
   world.pointRadius(Math.max(0.07, Math.min(0.3, 0.16 * (0.4 + altitude))));
-  world.labelSize(d => Math.min(2.2, (0.55 + altitude * 0.55) * (0.7 + Math.sqrt(d.count) * 0.06)));
-  world.labelDotRadius(d => Math.min(1.1, 0.25 + Math.sqrt(d.count) * 0.035));
+  world.labelSize(d => Math.min(0.9, (0.3 + altitude * 0.3) * (0.7 + Math.sqrt(d.count) * 0.05)));
+  world.labelDotRadius(d => Math.min(0.45, 0.12 + Math.sqrt(d.count) * 0.015));
   world.pointsData(pins);
   world.labelsData(clusterLabels);
+  // Los labels traen un plano BoxGeometry de fondo que se ve como diamante negro: ocultar.
+  world.scene().traverse(o => {
+    if (o.isMesh && o.geometry && o.geometry.type === "BoxGeometry") o.visible = false;
+  });
   setStatus((inCap.length > MAX_PINS
     ? t("pinsThinned", { a: fmtNum(pins.length), b: fmtNum(inCap.length) })
     : t("pinsCount", { a: fmtNum(pins.length) })) +
@@ -1159,8 +1167,9 @@ function initGlobe() {
     .backgroundColor("#04070d")
     .showAtmosphere(true)
     .atmosphereColor("rgba(110,170,255,0.55)")
+    .showGraticules(true)
     .polygonsData([])
-    .polygonCapColor(() => "rgba(120,175,255,0.10)")
+    .polygonCapColor(() => "rgba(120,175,255,0)") // sin relleno: solo contorno (los caps triangulan mal y dejan huecos negros)
     .polygonSideColor(() => "rgba(175,220,255,0.9)")
     .polygonAltitude(0.008) // 0,8u sobre la esfera: separacion anti z-fighting/flicker
     .polygonsTransitionDuration(600)
@@ -1208,15 +1217,35 @@ function initGlobe() {
     stopTour();
     if (controls.autoRotate) { controls.autoRotate = false; $("btnRotate").classList.remove("on"); }
   });
-  // anti-flicker extra: sesgar la profundidad de la esfera detras de los poligonos
-  world.scene().traverse(o => {
-    if (o.isMesh && o.geometry.type === "SphereGeometry" && o.material &&
-        o.material.type === "MeshPhongMaterial") {
-      o.material.polygonOffset = true;
-      o.material.polygonOffsetFactor = 2;
-      o.material.polygonOffsetUnits = 2;
-    }
-  });
+  // Relleno plano tipo disco + offset detras de graticules/contornos.
+  // La esfera se crea asincrono: reintentar hasta encontrarla.
+  let sphereTries = 0;
+  const flatSphere = () => {
+    let done = false;
+    world.scene().traverse(o => {
+      if (o.isLineSegments && o.material && o.material.color) {
+        o.material.transparent = true;
+        o.material.opacity = 0.28;
+        o.material.color.set("#6fb3ff");
+      }
+      if (o.isMesh && o.geometry && o.geometry.type === "SphereGeometry" &&
+          o.geometry.parameters && o.geometry.parameters.radius === 100 &&
+          o.material && o.material.type === "MeshPhongMaterial") {
+        const m = o.material;
+        if (m.emissive) m.emissive.set("#0d1b2e");
+        if (m.color) m.color.setRGB(0, 0, 0);
+        if (m.specular) m.specular.setRGB(0, 0, 0);
+        m.shininess = 0;
+        m.polygonOffset = true;
+        m.polygonOffsetFactor = 1;
+        m.polygonOffsetUnits = 1;
+        m.needsUpdate = true;
+        done = true;
+      }
+    });
+    if (!done && sphereTries++ < 20) setTimeout(flatSphere, 400);
+  };
+  flatSphere();
   setupCountryHover();
   world.pointOfView(HOME, 0);
   addEventListener("resize", () => { if (state.view === "globe") world.width(innerWidth).height(innerHeight); });
@@ -1344,8 +1373,10 @@ async function refreshMercator() {
     r.lat >= s && r.lat <= n && lngIn(r.lng, w, e) && recordVisible(r));
   let pins = all, clusters = [];
   if (all.length > MAX_PINS) {
-    const cl = clusterize(all, Math.max(0.3, Math.min(5, (n - s) / 12 || 1)));
-    pins = cl.singles; clusters = cl.clusters;
+    if (zoom >= 5) { // burbujas solo con zoom cercano: a zoom 4 desbordan
+      const cl = clusterize(all, Math.max(0.3, Math.min(5, (n - s) / 12 || 1)));
+      pins = cl.singles; clusters = cl.clusters;
+    } else pins = thin(all, MAX_PINS);
   }
   const rendered = pins.length + clusters.length;
   pinLayer.clearLayers();
@@ -1361,7 +1392,7 @@ async function refreshMercator() {
   }
   for (const c of clusters) {
     const marker = L.circleMarker([c.lat, c.lng], {
-      radius: 7 + Math.sqrt(c.count) * 1.7, color: "#ffb042", weight: 2,
+      radius: Math.min(26, 7 + Math.sqrt(c.count) * 1.7), color: "#ffb042", weight: 2,
       fillColor: "#ff9a2e", fillOpacity: 0.95,
     });
     marker.on("click", () => openSidebar(c.rep));
