@@ -207,6 +207,7 @@
   <div class="lg-row"><span class="lg-swatch"><span class="lg-outline"></span></span><span data-i18n="legendOutline">Contorno de país</span></div>
   <div class="lg-row"><span class="lg-swatch"><span class="lg-cluster">12</span></span><span data-i18n="legendCluster">Burbuja = muchos casos agrupados (número = cantidad)</span></div>
   <button id="btnPalette" type="button" style="width:100%;margin-top:8px">Paleta</button>
+  <button id="btnBubbles" type="button" style="width:100%;margin-top:6px">Burbujas</button>
 </div>
 
 <div id="loader">
@@ -261,7 +262,7 @@ const STR = {
     loading: "Cargando…", loadingGlobe: "Cargando globo…",
     legendTitle: "Referencia",
     legendHeat: "Densidad de reportes (pocos → muchos)",
-    legendPin: "Avistamiento reportado — click para el detalle",
+    legendPin: "Punto = reporte individual — click para el detalle",
     legendOutline: "Contorno de país",
     collapse: "Contraer panel", expand: "Expandir panel",
     months: ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],
@@ -291,7 +292,8 @@ const STR = {
     exportLbl: "Exportar zona visible:", exportTitle: "Descargar los casos cargados de la zona visible",
     tour: "🎬 Tour", tourStop: "⏹ Detener tour",
     palette: "Paleta", paletteStd: "estándar", paletteCb: "daltónica",
-    legendCluster: "Burbuja = muchos casos agrupados (número = cantidad)",
+    legendCluster: "Burbuja = reportes agrupados en una celda; el número es la cantidad en esa celda. Click = un caso de ejemplo",
+    bubbles: "Burbujas", onWord: "Sí", offWord: "No",
     estGeipan: "<b>{n}</b> casos GEIPAN en el segmento",
     shape_light: "Luz", shape_circle: "Círculo", shape_triangle: "Triángulo", shape_other: "Otro",
     shape_unknown: "Desconocida", shape_fireball: "Bola de fuego", shape_disk: "Disco", shape_sphere: "Esfera",
@@ -314,7 +316,7 @@ const STR = {
     loading: "Loading…", loadingGlobe: "Loading globe…",
     legendTitle: "Legend",
     legendHeat: "Report density (few → many)",
-    legendPin: "Reported sighting — click for details",
+    legendPin: "Dot = individual report — click for details",
     legendOutline: "Country outline",
     collapse: "Collapse panel", expand: "Expand panel",
     months: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
@@ -344,7 +346,8 @@ const STR = {
     exportLbl: "Export visible area:", exportTitle: "Download loaded cases for the visible area",
     tour: "🎬 Tour", tourStop: "⏹ Stop tour",
     palette: "Palette", paletteStd: "standard", paletteCb: "colorblind-safe",
-    legendCluster: "Bubble = many grouped cases (number = count)",
+    legendCluster: "Bubble = reports grouped in one cell; the number is the count in that cell. Click = one sample case",
+    bubbles: "Bubbles", onWord: "Yes", offWord: "No",
     estGeipan: "<b>{n}</b> GEIPAN cases in this range",
     shape_light: "Light", shape_circle: "Circle", shape_triangle: "Triangle", shape_other: "Other",
     shape_unknown: "Unknown", shape_fireball: "Fireball", shape_disk: "Disk", shape_sphere: "Sphere",
@@ -367,7 +370,7 @@ const STR = {
     loading: "Carregando…", loadingGlobe: "Carregando globo…",
     legendTitle: "Referência",
     legendHeat: "Densidade de relatos (poucos → muitos)",
-    legendPin: "Avistamento relatado — clique para detalhes",
+    legendPin: "Ponto = relato individual — clique para detalhes",
     legendOutline: "Contorno de país",
     collapse: "Recolher painel", expand: "Expandir painel",
     months: ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"],
@@ -397,7 +400,8 @@ const STR = {
     exportLbl: "Exportar área visível:", exportTitle: "Baixar os casos carregados da área visível",
     tour: "🎬 Tour", tourStop: "⏹ Parar tour",
     palette: "Paleta", paletteStd: "padrão", paletteCb: "para daltônicos",
-    legendCluster: "Bolha = muitos casos agrupados (número = quantidade)",
+    legendCluster: "Bolha = relatos agrupados em uma célula; o número é a quantidade nessa célula. Clique = um caso de exemplo",
+    bubbles: "Bolhas", onWord: "Sim", offWord: "Não",
     estGeipan: "<b>{n}</b> casos GEIPAN no segmento",
     shape_light: "Luz", shape_circle: "Círculo", shape_triangle: "Triângulo", shape_other: "Outro",
     shape_unknown: "Desconhecida", shape_fireball: "Bola de fogo", shape_disk: "Disco", shape_sphere: "Esfera",
@@ -433,6 +437,7 @@ function applyI18n() {
   $("btnCollapse").title = t($("hdr").classList.contains("collapsed") ? "expand" : "collapse");
   rebuildShapeOptions();
   applyPalette();
+  applyBubblesUI();
   if (typeof tourTimer !== "undefined" && tourTimer) $("btnTour").textContent = t("tourStop");
   state.lastStatusKey = "";
   updateChips();
@@ -516,6 +521,7 @@ const state = {
   yearFrom: 1905, yearTo: 2026,
   shapeFilter: "", geipanOnly: false, geipanRecords: null,
   palette: "std",          // std | cb (daltónica)
+  bubblesOn: true,         // burbujas con numeros on/off (clusters en zonas densas)
   currentRec: null,
   heat: [],                // [{lat,lng,w}]
   heatMaxW: 1,
@@ -1051,7 +1057,7 @@ async function refreshGlobe() {
   const inCap = all.filter(r =>
     r.x * box.center[0] + r.y * box.center[1] + r.z * box.center[2] >= box.capCos && recordVisible(r));
   let pins = inCap, clusterLabels = [];
-  if (inCap.length > MAX_PINS) {
+  if (inCap.length > MAX_PINS && state.bubblesOn) {
     // zonas densas: burbujas con conteo en vez de muestreo seco
     const capDegNow = Math.acos(Math.min(1, box.capCos)) * 180 / Math.PI;
     const cl = clusterize(inCap, Math.max(0.8, Math.min(6, capDegNow / 9)));
@@ -1061,7 +1067,7 @@ async function refreshGlobe() {
       ? cl.clusters.slice().sort((a, b) => b.count - a.count).slice(0, 40)
           .map(c => ({ lat: c.lat, lng: c.lng, count: c.count, rep: c.rep }))
       : [];
-  }
+  } else if (inCap.length > MAX_PINS) pins = thin(inCap, MAX_PINS);
   const sig = codes.join(",") + "|" + inCap.length + "|" + Math.round(pov.lat) + "," +
     Math.round(pov.lng) + "|" + Math.round(pov.altitude * 30) + "|" +
     state.shapeFilter + "|" + (state.geipanOnly ? 1 : 0);
@@ -1373,12 +1379,11 @@ async function refreshMercator() {
   const all = recordsOfCountries(codes).filter(r =>
     r.lat >= s && r.lat <= n && lngIn(r.lng, w, e) && recordVisible(r));
   let pins = all, clusters = [];
-  if (all.length > MAX_PINS) {
-    if (zoom >= 5) { // burbujas solo con zoom cercano: a zoom 4 desbordan
-      const cl = clusterize(all, Math.max(0.3, Math.min(5, (n - s) / 12 || 1)));
-      pins = cl.singles; clusters = cl.clusters;
-    } else pins = thin(all, MAX_PINS);
-  }
+  if (all.length > MAX_PINS && state.bubblesOn && zoom >= 5) {
+    // burbujas solo con zoom cercano: a zoom 4 desbordan
+    const cl = clusterize(all, Math.max(0.3, Math.min(5, (n - s) / 12 || 1)));
+    pins = cl.singles; clusters = cl.clusters;
+  } else if (all.length > MAX_PINS) pins = thin(all, MAX_PINS);
   const rendered = pins.length + clusters.length;
   pinLayer.clearLayers();
   for (const r of pins) {
@@ -1741,6 +1746,17 @@ $("btnPalette").addEventListener("click", () => {
   if (state.mode === "pins") refreshAfterFilter();
   updateHash();
 });
+function applyBubblesUI() {
+  const b = $("btnBubbles");
+  if (b) b.textContent = t("bubbles") + ": " + t(state.bubblesOn ? "onWord" : "offWord");
+}
+$("btnBubbles").addEventListener("click", () => {
+  state.bubblesOn = !state.bubblesOn;
+  try { localStorage.setItem("ufo-bubbles", state.bubblesOn ? "1" : "0"); } catch (e) {}
+  applyBubblesUI();
+  refreshAfterFilter();
+  updateHash();
+});
 
 /* Tour guiado por casos famosos: vuela y abre el caso cercano mas cargado. */
 const TOUR_STOPS = [
@@ -1820,6 +1836,7 @@ function updateHash() {
       if (state.shapeFilter) p.set("shape", state.shapeFilter);
       if (state.geipanOnly) p.set("geipan", "1");
       if (state.palette === "cb") p.set("palette", "cb");
+      if (!state.bubblesOn) p.set("bubbles", "0");
       if (state.view === "mercator" && leafletMap) {
         const c = leafletMap.getCenter();
         p.set("lat", c.lat.toFixed(2));
@@ -1862,6 +1879,8 @@ function updateHash() {
     if (hp.get("geipan") === "1") { state.geipanOnly = true; $("chkGeipan").checked = true; }
     if (hp.get("palette") === "cb") state.palette = "cb";
     else { try { if (localStorage.getItem("ufo-palette") === "cb") state.palette = "cb"; } catch (e) {} }
+    if (hp.get("bubbles") === "0") state.bubblesOn = false;
+    else { try { if (localStorage.getItem("ufo-bubbles") === "0") state.bubblesOn = false; } catch (e) {} }
   } catch (e) {}
   await ensureLangDict(LANG); // idioma del navegador sin diccionario: MT on-demand o EN
   applyI18n();
